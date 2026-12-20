@@ -1,0 +1,281 @@
+// Songbook engine tests. Run: npx tsx scripts/songbookTest.ts
+import {
+  diatonicChords,
+  scaleNotes,
+  transposeChord,
+  transposeKey,
+  transposeSong,
+  transposeSongToKey,
+  transposeStructure,
+  parseStructure,
+  parseToken,
+  parseHeaderInner,
+  parseBarLine,
+  simplifyStructure,
+  serializeStructure,
+  insertChord,
+  insertSection,
+  setSectionDynamic,
+  toggleChordMark,
+  setLineRepeat,
+  usedDynamics,
+  loadSongs,
+  SONGBOOK_STORAGE_KEY,
+  EXAMPLE_STRUCTURE,
+  semitonesBetween,
+  type BarLine,
+} from '../src/data/songbook.ts';
+
+let fail = 0;
+let total = 0;
+const check = (name: string, ok: boolean, info?: unknown) => {
+  total++;
+  if (!ok) fail++;
+  console.log(ok ? 'ok  ' : 'FAIL', name, ok || info === undefined ? '' : JSON.stringify(info));
+};
+const eq = (name: string, got: unknown, want: unknown) =>
+  check(name, JSON.stringify(got) === JSON.stringify(want), { got, want });
+const chords = (k: string) => diatonicChords(k).map((c) => c.roman + ' ' + c.name).join(', ');
+
+console.log('=== Diatonic chords ===');
+eq('G major', chords('G'), 'I G, ii Am, iii Bm, IV C, V D, vi Em, vii° F#°');
+eq('Bm minor', chords('Bm'), 'i Bm, ii° C#°, III D, iv Em, v F#m, VI G, VII A');
+eq('C major', chords('C'), 'I C, ii Dm, iii Em, IV F, V G, vi Am, vii° B°');
+eq('F major (flat)', chords('F'), 'I F, ii Gm, iii Am, IV Bb, V C, vi Dm, vii° E°');
+eq('Eb major', chords('Eb'), 'I Eb, ii Fm, iii Gm, IV Ab, V Bb, vi Cm, vii° D°');
+eq('Db major', chords('Db'), 'I Db, ii Ebm, iii Fm, IV Gb, V Ab, vi Bbm, vii° C°');
+eq('F# major (E#°)', chords('F#'), 'I F#, ii G#m, iii A#m, IV B, V C#, vi D#m, vii° E#°');
+eq('Am', chords('Am'), 'i Am, ii° B°, III C, iv Dm, v Em, VI F, VII G');
+eq('Cm (flats)', chords('Cm'), 'i Cm, ii° D°, III Eb, iv Fm, v Gm, VI Ab, VII Bb');
+eq('F#m', chords('F#m'), 'i F#m, ii° G#°, III A, iv Bm, v C#m, VI D, VII E');
+eq('G#m', chords('G#m'), 'i G#m, ii° A#°, III B, iv C#m, v D#m, VI E, VII F#');
+eq('Bbm', chords('Bbm'), 'i Bbm, ii° C°, III Db, iv Ebm, v Fm, VI Gb, VII Ab');
+eq('no key -> empty', diatonicChords(''), []);
+eq('scale E', scaleNotes('E').join(' '), 'E F# G# A B C# D#');
+check('all 24 keys give 7 chords with 7 distinct letters', ['C','Db','D','Eb','E','F','F#','G','Ab','A','Bb','B','Cm','C#m','Dm','Ebm','Em','Fm','F#m','Gm','G#m','Am','Bbm','Bm']
+  .every((k) => new Set(scaleNotes(k).map((n) => n[0])).size === 7 && diatonicChords(k).length === 7));
+
+console.log('=== Key transposition ===');
+eq('G +1 -> Ab', transposeKey('G', 1), 'Ab');
+eq('G -1 -> F#', transposeKey('G', -1), 'F#');
+eq('Bm +2 -> C#m', transposeKey('Bm', 2), 'C#m');
+eq('Am +1 -> Bbm', transposeKey('Am', 1), 'Bbm');
+eq('Em +4 -> G#m', transposeKey('Em', 4), 'G#m');
+eq('C +12 -> C', transposeKey('C', 12), 'C');
+eq('semitones G->E', semitonesBetween('G', 'E'), -3);
+eq('semitones C->F#', semitonesBetween('C', 'F#'), 6);
+
+console.log('=== Chord transposition ===');
+eq('D/F# +2 (D->E)', transposeChord('D/F#', 2, 'D', 'E'), 'E/G#');
+eq('D/F# +2 no key', transposeChord('D/F#', 2), 'E/G#');
+eq('Am7 G->A', transposeChord('Am7', 2, 'G', 'A'), 'Bm7');
+eq('Cmaj7 C->Eb', transposeChord('Cmaj7', 3, 'C', 'Eb'), 'Ebmaj7');
+eq('F#° G->F', transposeChord('F#°', -2, 'G', 'F'), 'E°');
+eq('Bdim G->Bb (flats)', transposeChord('Bdim', 3, 'G', 'Bb'), 'Ddim');
+eq('Csus4 +5 C->F', transposeChord('Csus4', 5, 'C', 'F'), 'Fsus4');
+eq('Gsus2 G->Ab', transposeChord('Gsus2', 1, 'G', 'Ab'), 'Absus2');
+eq('Cadd9 C->D', transposeChord('Cadd9', 2, 'C', 'D'), 'Dadd9');
+eq('Eaug E->F', transposeChord('Eaug', 1, 'E', 'F'), 'Faug');
+eq('C+ C->Db', transposeChord('C+', 1, 'C', 'Db'), 'Db+');
+eq('E5 E->F#', transposeChord('E5', 2, 'E', 'F#'), 'F#5');
+eq('A6 A->Bb', transposeChord('A6', 1, 'A', 'Bb'), 'Bb6');
+eq('D9 D->Eb', transposeChord('D9', 1, 'D', 'Eb'), 'Eb9');
+eq('C6/9 C->D', transposeChord('C6/9', 2, 'C', 'D'), 'D6/9');
+eq('G7b9 G->A', transposeChord('G7b9', 2, 'G', 'A'), 'A7b9');
+eq('Bm7b5 C->F', transposeChord('Bm7b5', 5, 'C', 'F'), 'Em7b5');
+eq('Bbm7 F->G', transposeChord('Bbm7', 2, 'F', 'G'), 'Cm7');
+eq('bVII C in D -> D in E (interval spelling)', transposeChord('C', 2, 'D', 'E'), 'D');
+eq('Bb in C -> Db (C->Eb)', transposeChord('Bb', 3, 'C', 'Eb'), 'Db');
+eq('E in C -> G# in E (sharps)', transposeChord('E', 4, 'C', 'E'), 'G#');
+eq('Bb in C -> B in Db (no Cb)', transposeChord('Bb', 1, 'C', 'Db'), 'B');
+eq('Ab in Eb -> Cb kept in Gbm? (Ebm scale has Cb)', transposeChord('Ab', 3, 'Cm', 'Ebm'), 'Cb');
+eq('sharp key spelling: F -> F# for Bb', transposeChord('Bb', 1, 'F', 'F#'), 'B');
+eq('flat key spelling: G -> F, F#m -> Em', transposeChord('F#m', -2, 'G', 'F'), 'Em');
+eq('C#m in A -> F: Am', transposeChord('C#m', -4, 'A', 'F'), 'Am');
+eq('dynamics kept: Bm◇', transposeChord('Bm◇', 2, 'D', 'E'), 'C#m◇');
+eq('dynamics kept: C!!', transposeChord('C!!', 2, 'C', 'D'), 'D!!');
+eq('dynamics kept: Am(p)', transposeChord('Am(p)', 2, 'C', 'D'), 'Bm(p)');
+eq('dynamics kept: G↗', transposeChord('G↗', 2, 'G', 'A'), 'A↗');
+eq('dynamics kept: D/F#*', transposeChord('D/F#*', 2, 'D', 'E'), 'E/G#*');
+eq('dynamics kept: F✕', transposeChord('F✕', 2, 'C', 'D'), 'G✕');
+for (const t of ['NC', 'N.C.', 'x', '%', '-', '✕', 'STOP', '2x', 'Bridge', 'Coda', '(p)', '!!', '◇']) {
+  eq('non-chord untouched: ' + t, transposeChord(t, 3, 'C', 'Eb'), t);
+}
+eq('no key flat chord stays flat', transposeChord('Bb', 2), 'C');
+eq('no key: Eb +1 -> E', transposeChord('Eb', 1), 'E');
+eq('no key: F -1 -> E', transposeChord('F', -1), 'E');
+eq('no key: G +1 -> G#', transposeChord('G', 1), 'G#');
+eq('no key: G -1 -> Gb', transposeChord('G', -1), 'Gb');
+
+console.log('=== Structure transposition ===');
+{
+  const src = '[Strophe · soft]\n| Bm | D/F# | A | E | 2x\n\n[Refrain] 2x\n| C!! | G | Am(p) | F |\nG D Em C\nNote: all stop on F';
+  const out = transposeStructure(src, { semis: 2, fromKey: 'G', toKey: 'A' });
+  eq('structure +2 G->A', out, '[Strophe · soft]\n| C#m | E/G# | B | F# | 2x\n\n[Refrain] 2x\n| D!! | A | Bm(p) | G |\nA E F#m D\nNote: all stop on F');
+  const song = transposeSong({ key: 'G', structure: src }, -2);
+  eq('song key G -2 -> F', song.key, 'F');
+  check('song chords G -2 use flats (Bb)', song.structure.includes('| Am | C/E | G | D | 2x') && song.structure.includes('| Bb!! | F | Gm(p) | Eb |'), song.structure);
+  const back = transposeSong(song, 2);
+  eq('round trip -2 then +2 restores', back.structure, src);
+  const toE = transposeSongToKey({ key: 'G', structure: '| G | Em | C | D |' }, 'E');
+  eq('to key E', toE, { key: 'E', structure: '| E | C#m | A | B |' });
+  const noKey = transposeSong({ key: '', structure: '| C | G |' }, 2);
+  eq('no key: chords only', noKey, { key: '', structure: '| D | A |' });
+  eq('song +12 unchanged', transposeSong({ key: 'G', structure: '| G |' }, 12), { key: 'G', structure: '| G |' });
+}
+
+console.log('=== Parser ===');
+{
+  eq('header dyn ·', parseHeaderInner('Strophe · soft'), { name: 'Strophe', dynamic: 'soft' });
+  eq('header dyn !!', parseHeaderInner('Refrain !!'), { name: 'Refrain', dynamic: 'hard' });
+  eq('header dyn ◇', parseHeaderInner('Intro ◇'), { name: 'Intro', dynamic: 'ring' });
+  eq('header dyn p', parseHeaderInner('Strophe · p'), { name: 'Strophe', dynamic: 'soft' });
+  eq('header dyn ↗', parseHeaderInner('Pre-Chorus ↗'), { name: 'Pre-Chorus', dynamic: 'build' });
+  eq('header dyn ✕', parseHeaderInner('Bridge · ✕'), { name: 'Bridge', dynamic: 'stop' });
+  eq('header without dyn', parseHeaderInner('Pre-Chorus'), { name: 'Pre-Chorus', dynamic: null });
+  eq('header "Strophe 2" keeps name', parseHeaderInner('Strophe 2'), { name: 'Strophe 2', dynamic: null });
+  const p = parseStructure(EXAMPLE_STRUCTURE);
+  eq('example: 4 sections', p.sections.length, 4);
+  eq('example: names', p.sections.map((s) => s.name + '/' + s.dynamic), ['Strophe/soft', 'Refrain/hard', 'Strophe/soft', 'Refrain/hard']);
+  const l = p.sections[1].items[0] as BarLine;
+  eq('refrain line repeat 2', l.repeat, 2);
+  eq('refrain line bars', l.bars.map((b) => b.raw), ['C', 'G', 'Am', 'F']);
+  const last = p.sections[3].items[2] as BarLine;
+  eq('chord marks parsed', last.bars.map((b) => b.tokens[0].kind === 'chord' ? b.tokens[0].marks : []), [['ring'], ['ring'], ['ring'], ['stop']]);
+  eq('token C!!', parseToken('C!!'), { kind: 'chord', raw: 'C!!', chord: 'C', marks: ['hard'] });
+  eq('token C!', parseToken('C!').kind === 'chord' && parseToken('C!'), { kind: 'chord', raw: 'C!', chord: 'C', marks: ['accent'] });
+  eq('token Am(soft)', (parseToken('Am(soft)') as { marks: string[] }).marks, ['soft']);
+  eq('token G(ring)', (parseToken('G(ring)') as { marks: string[] }).marks, ['ring']);
+  eq('token STOP', parseToken('STOP').kind, 'stop');
+  eq('token NC', parseToken('NC').kind, 'stop');
+  eq('token ✕', parseToken('✕').kind, 'stop');
+  eq('token %', parseToken('%').kind, 'symbol');
+  eq('token Bridge = text', parseToken('Bridge').kind, 'text');
+  eq('bar line w/o closing pipe', parseBarLine('| C | G')!.bars.map((b) => b.raw), ['C', 'G']);
+  eq('bar line x3 form', parseBarLine('| C | G | x3')!.repeat, 3);
+  eq('bar line (4x) form', parseBarLine('| C | G | (4x)')!.repeat, 4);
+  eq('bar line note kept', parseBarLine('| C | G | 2x last time slow')!.note, 'last time slow');
+  eq('two chords in one bar', parseBarLine('| C G | Am |')!.bars[0].tokens.length, 2);
+  const h = parseStructure('[Refrain · hard] (as above) 2x\n[Solo] 4x\n| Em |');
+  eq('as above + repeat parsed', [h.sections[0].asAbove, h.sections[0].repeat, h.sections[0].dynamic], [true, 2, 'hard']);
+  eq('section repeat 4x', h.sections[1].repeat, 4);
+  const b = parseStructure('[Strophe]\n{\n| A | B |\n| C | D |\n} 2x\n| E |');
+  eq('block parsed', b.sections[0].items[0].kind === 'block' && b.sections[0].items[0].repeat, 2);
+  eq('block lines', b.sections[0].items[0].kind === 'block' && b.sections[0].items[0].lines.length, 2);
+  eq('lines before first header -> unnamed section', parseStructure('| C |\n[Intro]\n| D |').sections[0].header, null);
+  eq('serialize round trip example', serializeStructure(parseStructure(EXAMPLE_STRUCTURE)), EXAMPLE_STRUCTURE);
+  eq('used dynamics example', [...usedDynamics(p)].sort(), ['hard', 'ring', 'soft', 'stop']);
+}
+
+console.log('=== Simplify ===');
+{
+  const s1 = simplifyStructure('[Refrain]\n| C | G | Am | F |\n| C | G | Am | F |');
+  eq('two identical lines -> 2x', s1.text, '[Refrain]\n| C | G | Am | F | 2x');
+  eq('stats lines 1', s1.stats.lines, 1);
+  eq('message', s1.message, 'Collapsed 1 repeated line');
+  eq('existing repeat summed', simplifyStructure('[A]\n| C | G | 2x\n| C | G |').text, '[A]\n| C | G | 3x');
+  eq('whitespace ignored', simplifyStructure('[A]\n|C|G|\n|  C  |   G |').text, '[A]\n| C | G | 2x');
+  eq('different dynamics not merged', simplifyStructure('[A]\n| C | G |\n| C!! | G |').changed, false);
+  const blk = simplifyStructure('[Strophe]\n| Bm | D | A | E |\n| Am | G | C | F |\n| Bm | D | A | E |\n| Am | G | C | F |\n| Em | Em | D | D |');
+  eq('2-line block repeated', blk.text, '[Strophe]\n{\n| Bm | D | A | E |\n| Am | G | C | F |\n} 2x\n| Em | Em | D | D |');
+  const whole = simplifyStructure('[Strophe]\n| Bm | D |\n| Am | G |\n| Bm | D |\n| Am | G |');
+  eq('block = whole section -> section 2x', whole.text, '[Strophe] 2x\n| Bm | D |\n| Am | G |');
+  const three = simplifyStructure('[S]\n| A |\n| B |\n| C |\n| A |\n| B |\n| C |\n| A |\n| B |\n| C |\n| D |');
+  eq('3-line block x3', three.text, '[S]\n{\n| A |\n| B |\n| C |\n} 3x\n| D |');
+  const absorb = simplifyStructure('[S]\n{\n| A |\n| B |\n} 2x\n| A |\n| B |\n| C |');
+  eq('block absorbs following copy', absorb.text, '[S]\n{\n| A |\n| B |\n} 3x\n| C |');
+  const secs = simplifyStructure('[Refrain]\n| C | G |\n\n[Refrain]\n| C | G |');
+  eq('consecutive identical sections -> 2x', secs.text, '[Refrain] 2x\n| C | G |');
+  const sum = simplifyStructure('[Refrain] 2x\n| C | G |\n\n[Refrain]\n| C | G |');
+  eq('section repeats summed', sum.text, '[Refrain] 3x\n| C | G |');
+  const above = simplifyStructure('[Strophe]\n| Bm | D |\n\n[Refrain]\n| C | G |\n\n[Strophe]\n| Bm | D |\n\n[Refrain]\n| C | G |\n\n[Bridge]\n| Em |\n\n[Refrain]\n| C | G |');
+  eq('later identical sections -> as above', above.text, '[Strophe]\n| Bm | D |\n\n[Refrain]\n| C | G |\n\n[Strophe] (as above)\n\n[Refrain] (as above)\n\n[Bridge]\n| Em |\n\n[Refrain] (as above)');
+  eq('as above stats', above.stats.asAbove, 3);
+  const hard = simplifyStructure('[Refrain]\n| C | G |\n\n[Bridge]\n| Em |\n\n[Refrain · hard]\n| C | G |');
+  eq('different intensity keeps its dynamic', hard.text, '[Refrain]\n| C | G |\n\n[Bridge]\n| Em |\n\n[Refrain · hard] (as above)');
+  const diff = simplifyStructure('[Refrain]\n| C | G |\n\n[Bridge]\n| Em |\n\n[Refrain]\n| C | G | Am |');
+  eq('different bars kept', diff.changed, false);
+  const consecAbove = simplifyStructure('[Refrain]\n| C | G |\n\n[Bridge]\n| Em |\n\n[Refrain]\n| C | G |\n\n[Refrain]\n| C | G |');
+  eq('consecutive later copies -> as above 2x', consecAbove.text, '[Refrain]\n| C | G |\n\n[Bridge]\n| Em |\n\n[Refrain] (as above) 2x');
+  const ex = simplifyStructure(EXAMPLE_STRUCTURE);
+  eq('example song simplify', ex.text, '[Strophe · soft]\n| Bm | D | A | E |\n| Am | G | C | F |\n\n[Refrain · hard]\n| C | G | Am | F | 2x\n\n[Strophe · soft] (as above)\n\n[Refrain · hard]\n| C | G | Am | F | 2x\n| C◇ | G◇ | Am◇ | F✕ |');
+  eq('example message', ex.message, 'Collapsed 1 repeated line, 1 section → as above');
+  const david = '[Strophe]\n| Bm | D | A | E |\n| Am | G | C | F |\n\n[Refrain]\n| C | G | Am | F | 2x';
+  const dv = simplifyStructure(david);
+  eq('David example already simple', [dv.changed, dv.text, dv.message], [false, david, 'Already as simple as possible']);
+  for (const [name, src] of [
+    ['lines', '[A]\n| C | G |\n| C | G |\n| C | G |'],
+    ['blocks', blk.text],
+    ['whole', '[Strophe]\n| Bm | D |\n| Am | G |\n| Bm | D |\n| Am | G |'],
+    ['above', '[Strophe]\n| Bm | D |\n\n[Refrain]\n| C | G |\n\n[Strophe]\n| Bm | D |\n\n[Refrain]\n| C | G |\n\n[Bridge]\n| Em |\n\n[Refrain]\n| C | G |'],
+    ['hard', '[Refrain]\n| C | G |\n\n[Bridge]\n| Em |\n\n[Refrain · hard]\n| C | G |'],
+    ['example', EXAMPLE_STRUCTURE],
+    ['mixed', '| C |\n| C |\n[Intro · ring]\n| G◇ | G◇ |\n| G◇ | G◇ |\n[Strophe]\n| A | B |\n| C | D |\n| A | B |\n| C | D |\n[Strophe]\n| A | B |\n| C | D |\n| A | B |\n| C | D |\nlast time: stop\n[Refrain] 2x\n| C | G |'],
+  ] as const) {
+    const once = simplifyStructure(src);
+    const twice = simplifyStructure(once.text);
+    check('idempotent: ' + name, twice.text === once.text && twice.changed === false && twice.message === 'Already as simple as possible', { once: once.text, twice: twice.text });
+  }
+  const mixed = simplifyStructure('[Intro · ring]\n| G◇ | G◇ |\n| G◇ | G◇ |\n[Strophe]\n| A | B |\n| C | D |\n| A | B |\n| C | D |\n[Strophe]\n| A | B |\n| C | D |\n| A | B |\n| C | D |');
+  eq('mixed: whole-section blocks + merge sections', mixed.text, '[Intro · ring]\n| G◇ | G◇ | 2x\n\n[Strophe] 4x\n| A | B |\n| C | D |');
+}
+
+console.log('=== Editor helpers ===');
+{
+  let r = insertChord('[Strophe]\n| ', 12, 'Bm');
+  eq('insert into empty bar line', r.text, '[Strophe]\n| Bm |');
+  r = insertChord(r.text, r.caret, 'D');
+  eq('append next chord', r.text, '[Strophe]\n| Bm | D |');
+  r = insertChord('[Strophe]\n', 10, 'G');
+  eq('empty line starts bar line', r.text, '[Strophe]\n| G |');
+  r = insertChord('[Strophe]', 3, 'G');
+  eq('on header -> new bar line below', r.text, '[Strophe]\n| G |');
+  r = insertChord('| C | G | 2x', 12, 'Am');
+  eq('line with repeat -> new line', r.text, '| C | G | 2x\n| Am |');
+  r = insertSection('| C |', 5, 'Refrain');
+  eq('insert section', [r.text, r.caret], ['| C |\n\n[Refrain]\n| ', 19]);
+  let d = setSectionDynamic('[Refrain]\n| C | G |', 14, 'hard');
+  eq('section dyn set', d?.text, '[Refrain · hard]\n| C | G |');
+  d = setSectionDynamic(d!.text, 3, 'hard');
+  eq('section dyn toggled off', d?.text, '[Refrain]\n| C | G |');
+  d = setSectionDynamic('[Refrain · soft] 2x\n| C |', 20, 'build');
+  eq('section dyn replaced, repeat kept', d?.text, '[Refrain · build] 2x\n| C |');
+  eq('no header -> null', setSectionDynamic('| C |', 2, 'hard'), null);
+  let m = toggleChordMark('| C | G |', 3, 'ring');
+  eq('chord ring', m.text, '| C◇ | G |');
+  m = toggleChordMark(m.text, 3, 'ring');
+  eq('chord ring toggled off', m.text, '| C | G |');
+  m = toggleChordMark('| Am | G |', 4, 'soft');
+  eq('chord soft (caret after token)', m.text, '| Am(p) | G |');
+  m = toggleChordMark('| C! |', 3, 'hard');
+  eq('hard replaces single accent toggle', m.text, '| C |');
+  m = toggleChordMark('| C◇ |', 3, 'hard');
+  eq('marks combine', m.text, '| C◇!! |');
+  m = toggleChordMark('|  |', 2, 'stop');
+  eq('stop symbol inserted', m.text, '| ✕ |');
+  let rp = setLineRepeat('| C | G |', 3, 2);
+  eq('line repeat set', rp?.text, '| C | G | 2x');
+  rp = setLineRepeat(rp!.text, 3, 4);
+  eq('line repeat replaced', rp?.text, '| C | G | 4x');
+  rp = setLineRepeat(rp!.text, 3, 4);
+  eq('line repeat toggled off', rp?.text, '| C | G |');
+  rp = setLineRepeat('[Refrain]\n| C |', 3, 2);
+  eq('section repeat set', rp?.text, '[Refrain] 2x\n| C |');
+  eq('text line -> null', setLineRepeat('hello', 2, 2), null);
+}
+
+console.log('=== Storage ===');
+{
+  const empty = loadSongs({ getItem: () => null });
+  eq('first visit seeds 1 example', [empty.length, empty[0].structure === EXAMPLE_STRUCTURE], [1, true]);
+  const none = loadSongs({ getItem: (k: string) => (k === SONGBOOK_STORAGE_KEY ? '[]' : null) });
+  eq('empty saved list stays empty (no re-seed)', none.length, 0);
+  const bad = loadSongs({ getItem: () => '[{"id":"a","title":"X","bpm":"fast","key":"H"},{"nope":1}]' });
+  eq('sanitizes', bad.map((s) => [s.title, s.bpm, s.key]), [['X', null, '']]);
+}
+
+console.log('\n' + (total - fail) + '/' + total + ' passed');
+if (fail) {
+  console.log(fail + ' FAILED');
+  process.exit(1);
+}

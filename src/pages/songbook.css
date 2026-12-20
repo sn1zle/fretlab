@@ -1,0 +1,242 @@
+/* Songbook chart (screen preview, A5 paper preview and print). */
+
+.sb-chart {
+  --sb-fg: #f4f4f5;
+  --sb-dim: #a1a1aa;
+  --sb-faint: #52525b;
+  --sb-bar: #3f3f46;
+  --sb-rule: #27272a;
+  --sb-pill-bg: transparent;
+  --sb-chord-size: 15px;
+  --sb-title-size: 18px;
+  --sb-label-size: 10.5px;
+  --sb-line-gap: 3px;
+  --sb-sec-gap: 14px;
+  --sb-rep-w: 2.6em;
+  color: var(--sb-fg);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  line-height: 1.25;
+}
+
+.sb-chart--paper {
+  --sb-fg: #000;
+  --sb-dim: #333;
+  --sb-faint: #777;
+  --sb-bar: #555;
+  --sb-rule: #000;
+  --sb-chord-size: 12.5pt;
+  --sb-title-size: 14pt;
+  --sb-label-size: 7.5pt;
+  --sb-line-gap: 1.2mm;
+  --sb-sec-gap: 3.2mm;
+  background: #fff;
+}
+
+.sb-chart--paper.sb-density-ultra {
+  --sb-chord-size: 10.5pt;
+  --sb-title-size: 12pt;
+  --sb-label-size: 6.8pt;
+  --sb-line-gap: 0.6mm;
+  --sb-sec-gap: 2mm;
+}
+
+.sb-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75em;
+  padding-bottom: 0.35em;
+  margin-bottom: var(--sb-sec-gap);
+  border-bottom: 1px solid var(--sb-rule);
+}
+.sb-title {
+  font-size: var(--sb-title-size);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sb-meta {
+  display: flex;
+  gap: 0.5em;
+  flex-shrink: 0;
+  font-size: calc(var(--sb-label-size) * 1.15);
+  font-weight: 600;
+  color: var(--sb-dim);
+  font-variant-numeric: tabular-nums;
+}
+.sb-meta span {
+  border: 1px solid var(--sb-bar);
+  border-radius: 999px;
+  padding: 0.05em 0.6em;
+}
+.sb-chart--paper .sb-meta span { border-color: #000; color: #000; }
+
+.sb-sec {
+  break-inside: avoid;
+  page-break-inside: avoid;
+  margin-bottom: var(--sb-sec-gap);
+  padding-left: 0.55em;
+  border-left: 1px solid var(--sb-bar);
+}
+.sb-sec--none { border-left-color: var(--sb-rule); }
+.sb-chart--paper .sb-sec--none { border-left-color: #bbb; }
+.sb-sec--ring,
+.sb-sec--soft { border-left: 1.5px dashed var(--sb-dim); }
+.sb-sec--build { border-left: 2.5px solid var(--sb-dim); }
+.sb-sec--hard { border-left: 4px solid var(--sb-fg); }
+.sb-sec--stop { border-left: 3px double var(--sb-fg); }
+
+.sb-sec-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45em;
+  margin-bottom: var(--sb-line-gap);
+  font-size: var(--sb-label-size);
+  line-height: 1.3;
+}
+.sb-sec-name {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.sb-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  border: 1px solid var(--sb-bar);
+  border-radius: 999px;
+  padding: 0 0.55em;
+  font-weight: 600;
+  color: var(--sb-dim);
+}
+.sb-pill b { color: var(--sb-fg); font-weight: 800; }
+.sb-pill--hard { border-color: var(--sb-fg); color: var(--sb-fg); }
+.sb-chart--paper .sb-pill { border-color: #000; color: #000; }
+.sb-rep {
+  font-weight: 800;
+  color: var(--sb-fg);
+  font-variant-numeric: tabular-nums;
+}
+.sb-above {
+  font-style: italic;
+  color: var(--sb-dim);
+}
+
+.sb-line {
+  display: grid;
+  grid-template-columns: repeat(var(--sb-bars, 4), minmax(0, 1fr)) var(--sb-rep-w);
+  align-items: stretch;
+  margin-bottom: var(--sb-line-gap);
+  font-family: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--sb-chord-size);
+  font-variant-numeric: tabular-nums;
+}
+.sb-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.55em;
+  min-width: 0;
+  padding: 0.1em 0.45em;
+  border-left: 1px solid var(--sb-bar);
+}
+.sb-bar--last { border-right: 1px solid var(--sb-bar); }
+.sb-chart--paper .sb-bar { border-color: #444; }
+.sb-line-rep {
+  align-self: center;
+  padding-left: 0.4em;
+  font-family: 'Inter', -apple-system, sans-serif;
+  font-weight: 800;
+  font-size: calc(var(--sb-chord-size) * 0.8);
+  white-space: nowrap;
+}
+.sb-note {
+  font-size: calc(var(--sb-label-size) * 1.1);
+  font-style: italic;
+  color: var(--sb-dim);
+  margin: 0 0 var(--sb-line-gap);
+}
+
+.sb-chord { font-weight: 600; white-space: nowrap; }
+.sb-chord--hard { font-weight: 800; }
+.sb-chord--soft { font-style: italic; font-weight: 400; color: var(--sb-dim); }
+.sb-mk {
+  font-family: 'Inter', -apple-system, sans-serif;
+  font-size: 0.72em;
+  font-weight: 800;
+  margin-left: 0.1em;
+  vertical-align: 0.35em;
+  line-height: 0;
+}
+.sb-mk--soft { font-style: italic; font-weight: 600; font-family: Georgia, 'Times New Roman', serif; }
+.sb-stop { font-weight: 800; }
+.sb-sym { color: var(--sb-dim); }
+.sb-txt { font-family: 'Inter', -apple-system, sans-serif; font-size: 0.75em; color: var(--sb-dim); }
+
+.sb-block { position: relative; }
+.sb-block-mark {
+  position: absolute;
+  top: 0.15em;
+  bottom: calc(var(--sb-line-gap) + 0.15em);
+  right: 0;
+  width: var(--sb-rep-w);
+  display: flex;
+  align-items: center;
+  padding-left: 0.85em;
+  font-weight: 800;
+  font-size: calc(var(--sb-chord-size) * 0.8);
+}
+.sb-block-mark::before {
+  content: '';
+  position: absolute;
+  left: 0.25em;
+  top: 0;
+  bottom: 0;
+  width: 0.35em;
+  border: 1.5px solid var(--sb-fg);
+  border-left: none;
+}
+
+.sb-legend {
+  margin-top: var(--sb-sec-gap);
+  padding-top: 0.3em;
+  border-top: 1px solid var(--sb-rule);
+  font-size: var(--sb-label-size);
+  color: var(--sb-dim);
+}
+.sb-chart--paper .sb-legend { border-top-color: #bbb; color: #333; }
+.sb-empty { color: var(--sb-faint); font-size: 13px; }
+
+/* A5 paper preview on screen */
+.sb-paper {
+  width: 148mm;
+  min-height: 210mm;
+  padding: 7mm 8mm;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 30px rgba(0,0,0,.35);
+  position: relative;
+  box-sizing: border-box;
+}
+.sb-paper-break {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px dashed #d4d4d8;
+  pointer-events: none;
+}
+
+/* Print: only the dedicated sheets */
+.sb-print-root { display: none; }
+
+@media print {
+  html, body { background: #fff !important; color: #000 !important; }
+  .sb-app, .sb-modal { display: none !important; }
+  .sb-print-root { display: block !important; }
+  .sb-print-sheet { break-after: page; page-break-after: always; }
+  .sb-print-sheet:last-child { break-after: auto; page-break-after: auto; }
+  .sb-chart--paper { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

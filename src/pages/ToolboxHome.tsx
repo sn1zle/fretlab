@@ -19,7 +19,7 @@ const TOOLS: ToolTile[] = [
   {
     route: '/songbook',
     title: 'Songbook',
-    subtitle: 'Save and organize your songs',
+    subtitle: 'Song charts for gigs & rehearsals, A5 print',
     icon: BookOpen,
   },
 ];

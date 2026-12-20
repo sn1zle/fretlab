@@ -50,6 +50,8 @@ npm run preview        # optional local preview of dist
 ```bash
 npx tsx scripts/solopathTest.ts      # Solopath, overlays, shapes, bass, remap, …
 npx tsx scripts/boxNamingTest.ts     # finger+string box names (A minor reference, etc.)
+npx tsx scripts/selectionTest.ts && npx tsx scripts/lickTest.ts && npx tsx scripts/noteStatesTest.ts
+npx tsx scripts/songbookTest.ts      # Songbook engine
 ```
 
 Both should print `ALL … PASSED` / `ALL BOX-NAMING CHECKS PASSED`.
@@ -74,6 +76,9 @@ Both should print `ALL … PASSED` / `ALL BOX-NAMING CHECKS PASSED`.
 | `docs/box-naming.md` | Finger+string naming rules (authoritative). |
 | `scripts/solopathTest.ts` | Regression suite for theory/Solopath/overlays. |
 | `scripts/boxNamingTest.ts` | Box-name regression (A minor + more). |
+| `src/data/songbook.ts` | Songbook engine (v47): storage (`songsponge:songbook:v1`), keys, diatonic chords, chord/structure transposition, structure parser, `simplifyStructure`, editor helpers. See `docs/songbook.md`. |
+| `src/pages/SongbookPage.tsx` / `src/components/ChartView.tsx` / `src/pages/songbook.css` | Songbook UI, chart renderer (screen / A5 paper / print) and print CSS. |
+| `scripts/songbookTest.ts` | Songbook regression (diatonic, transpose, parser, simplify, editor helpers, storage). |
 
 ### Important functions (`musicTheory.ts`)
 
@@ -274,15 +279,17 @@ Full rules: [`docs/box-naming.md`](./box-naming.md).
 - Music-theory taste often comes from **John** (separate advisor/agent); implement what David confirms.
 - Prefer **Mac file sync + Vite HMR**; don’t restart `:5173` unless needed.
 - CET / Europe/Berlin times when reporting.
-- Ask before Netlify when limits matter; currently **Mac-only deploys**.
+- Live deploys go via GitHub Pages (`sn1zle/fretlab`); Netlify is retired.
 
 ---
 
 ## 5. Deployment
 
-**Current policy:** sync sources to the Mac only. **Do not deploy Netlify** — free-tier limits are used up.
+**Live site:** [https://songsponge.com](https://songsponge.com) is served by **GitHub Pages** from `sn1zle/fretlab` (`main`). Netlify is no longer used (free-tier limits used up).
 
-**Live site (frozen):** [https://songsponge.com](https://songsponge.com) — last Netlify prod was ~**v32**. Netlify site name: `songsponge`.
+- Workflow `.github/workflows/pages.yml` ("Deploy to GitHub Pages") builds and deploys on every push to `main`. `public/CNAME` = `songsponge.com` (exists only in the repo, not in the box copy).
+- The repo lives only on GitHub; push from David's Mac (machineId `7c88b373-37bb-4c48-b3ee-c63ff1dda52e`, `gh` is logged in as `sn1zle`): clone to a temp dir, rsync the sources from `/Users/david/guitar-fretboard-app` (exclude `node_modules`, `dist`, `.netlify`), commit, `git push origin main` (fast-forward only, never force). Then `gh run list --workflow pages.yml` until `success`.
+- Routing uses hash URLs so reloads work on Pages.
 
 **DNS (Strato):**
 
@@ -336,6 +343,7 @@ Snapshots live in `/workspace/solopath-backup/vNN`. Early folders often contain 
 | v44 | Selection like Solopath: notes outside the box are no longer drawn (neck stays, dimmed); bottom-right resize handle (snap, min 1×1, clamp, anchored); `resizeSelection` / `selectionHas` + `scripts/selectionTest.ts`. |
 | v45 | Lick tool: pick ≥ 2 notes, same constellation elsewhere across octaves (G→B +1 shift only), rest dimmed (`fretboard:lick`, `src/data/lick.ts`, `scripts/lickTest.ts`). |
 | v46 | Notes field states keyed by degree number 1–7 (`fretboard:noteStatesDeg`, one-time migration from `fretboard:noteStates`), `src/data/noteStates.ts` + `scripts/noteStatesTest.ts`. |
+| v47 | Toolbox home (`#/`, `#/fretboard`, `#/songbook`, hash routing for GitHub Pages) + full **Songbook**: songs in localStorage, Key/BPM, diatonic chord chips, transpose, section/chord dynamics, Simplify with undo, A5 preview/print. Docs `docs/songbook.md`, tests `scripts/songbookTest.ts`. Backup folder `/workspace/solopath-backup/v37` (named by request). |
 
 ---
 
