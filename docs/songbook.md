@@ -1,4 +1,4 @@
-# Songbook (v47–v49)
+# Songbook (v47–v50)
 
 Route: `#/songbook`. Rough song-structure cheat sheets for gigs and rehearsals.
 Code: `src/data/songbook.ts` (pure engine), `src/pages/SongbookPage.tsx` (UI), `src/components/ChartView.tsx` (chart renderer for screen, A5 preview and print), `src/pages/songbook.css` (chart + print CSS).
@@ -34,12 +34,12 @@ Tests: `npx tsx scripts/songbookTest.ts`.
 - Parser: `isEmptyBar(bar)` (no tokens or only rest tokens); rest tokens have `kind: 'rest'`. Simplify treats `| |`, `|   |` and `| - |` as the same bar; split bars compare token by token (spacing ignored, dynamics count). Transpose moves every chord in a split bar and leaves rests, `NC`, `✕` untouched.
 - **Chord chips (insert rules):** caret right after a chord inside a bar → same bar (`| C G |`); caret right after `|` or at the end of the line → new bar; caret inside an empty bar → fills it; **Shift+click** → always a new bar after the current one.
 
-## Beat hold `/` (v49)
+## Beat hold `/` (v49, rendering v50)
 
 - A standalone `/` (spaces around it) inside a bar = hold the previous chord for one beat (lead-sheet slash notation): `| Bm / D C |` = Bm on 1+2, D on 3, C on 4; `| C / / G |`. Slash chords (`D/F#`, no spaces) are never affected.
-- Token `kind: 'hold'` (distinct from rest `-` = silence and stop `✕`). Rendered as a muted `/` at normal chord size in its own beat column. Transpose leaves it untouched; Simplify compares it by position (`| Bm / D C |` ≠ `| Bm D / C |` ≠ `| Bm - D C |`).
+- Token `kind: 'hold'` (distinct from rest `-` = silence and stop `✕`). Not shown in the chart (v50): the bar is a beat grid with one column per token, and each `/` widens the previous chord by one column (`groupBarBeats(tokens)`): `| Bm / D C |` → Bm over 2 columns, D 1, C 1; `| C / / G |` → C 3, G 1; a leading `/` (`| / G |`) becomes an invisible spacer. Transpose leaves it untouched; Simplify compares it by position (`| Bm / D C |` ≠ `| Bm D / C |` ≠ `| Bm - D C |`).
 - Toolbar **/ hold** inserts `/` with the chord-chip rules (right after a chord → same bar).
-- Since v49 all chords in a bar render at the same normal size (no shrinking for 2–4 chords). Very long chords in a 4-beat bar (e.g. `Em7 / A7sus4 /`) can push slightly past the bar line on A5.
+- Since v49 all chords in a bar render at the same normal size (no shrinking for 2–4 chords). Holds give long chords room (`| Em7 / A7sus4 / |` fits on A5).
 
 ## Dynamics
 

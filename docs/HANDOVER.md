@@ -346,6 +346,7 @@ Snapshots live in `/workspace/solopath-backup/vNN`. Early folders often contain 
 | v47 | Toolbox home (`#/`, `#/fretboard`, `#/songbook`, hash routing for GitHub Pages) + full **Songbook**: songs in localStorage, Key/BPM, diatonic chord chips, transpose, section/chord dynamics, Simplify with undo, A5 preview/print. Docs `docs/songbook.md`, tests `scripts/songbookTest.ts`. Backup folder `/workspace/solopath-backup/v37` (named by request). |
 | v48 | Songbook: empty bars (`| |`, `| - |`; toolbar **Empty bar**) and 2–4 chords per bar (`| C G | Am F |`, per-chord dynamics, Shift+click chip = new bar). Rest tokens `kind: 'rest'`, `isEmptyBar`, `insertEmptyBar`. Backup `/workspace/solopath-backup/v38`. |
 | v49 | Songbook: standalone `/` = beat hold (`kind: 'hold'`, toolbar **/ hold**, legend), no font shrinking for multi-chord bars. Backup `/workspace/solopath-backup/v39`. |
+| v50 | Songbook chart: `/` is no longer drawn; `groupBarBeats` turns holds into beat spans (`grid-column: span n`) so the held chord just gets wider. Editor syntax, toolbar, transpose, simplify unchanged. Backup `/workspace/solopath-backup/v40`. |
 
 ---
 

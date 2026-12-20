@@ -17,6 +17,7 @@ import {
   insertSection,
   insertEmptyBar,
   isEmptyBar,
+  groupBarBeats,
   setSectionDynamic,
   toggleChordMark,
   setLineRepeat,
@@ -348,6 +349,23 @@ console.log('=== Beat hold / ===');
   eq('serialize keeps holds', serializeStructure(parseStructure('[A]\n|Bm / D C|')), '[A]\n| Bm / D C |');
   eq('hold button after chord -> same bar', insertChord('| Bm | A |', 4, '/').text, '| Bm / | A |');
   check('idempotent with holds', simplifyStructure(simplifyStructure('[A]\n| C / / G |\n| C / / G |').text).changed === false);
+}
+
+console.log('=== Beat groups (render) ===');
+{
+  const g = (line: string) => groupBarBeats(parseBarLine(line)!.bars[0].tokens).map((x) => (x.token ? x.token.raw : '·') + '×' + x.span);
+  eq('| Bm / D C |', g('| Bm / D C |'), ['Bm×2', 'D×1', 'C×1']);
+  eq('| C / / G |', g('| C / / G |'), ['C×3', 'G×1']);
+  eq('| Em7 / A7sus4 / |', g('| Em7 / A7sus4 / |'), ['Em7×2', 'A7sus4×2']);
+  eq('leading hold -> spacer', g('| / G |'), ['·×1', 'G×1']);
+  eq('two leading holds -> one spacer', g('| / / G C |'), ['·×2', 'G×1', 'C×1']);
+  eq('slash chord + hold', g('| D/F# / G |'), ['D/F#×2', 'G×1']);
+  eq('rest extended by hold', g('| C - / G |'), ['C×1', '-×2', 'G×1']);
+  eq('no holds unchanged', g('| C G Am F |'), ['C×1', 'G×1', 'Am×1', 'F×1']);
+  check('spans sum to token count', [ '| Bm / D C |', '| / / G C |', '| C / / / |' ].every((l) => {
+    const toks = parseBarLine(l)!.bars[0].tokens;
+    return groupBarBeats(toks).reduce((a, x) => a + x.span, 0) === toks.length;
+  }));
 }
 
 console.log('=== Storage ===');

@@ -593,6 +593,30 @@ export function serializeLine(l: BarLine | TextLine): string {
   return (l.prefix ? l.prefix + ' ' : '') + bars + repeatSuffix(l.repeat) + (l.note ? ' ' + l.note : '');
 }
 
+export interface BeatGroup {
+  token: Token | null; // null = spacer for leading holds
+  span: number; // beat columns covered
+}
+
+/**
+ * Group a bar's tokens into beat spans for rendering: every "/" (hold) extends the
+ * previous token by one beat; leading holds become an invisible spacer.
+ * "| Bm / D C |" → Bm×2, D×1, C×1.
+ */
+export function groupBarBeats(tokens: Token[]): BeatGroup[] {
+  const out: BeatGroup[] = [];
+  for (const t of tokens) {
+    if (t.kind === 'hold') {
+      const prev = out[out.length - 1];
+      if (prev) prev.span++;
+      else out.push({ token: null, span: 1 });
+      continue;
+    }
+    out.push({ token: t, span: 1 });
+  }
+  return out;
+}
+
 /** True for a bar without chords: blank ("| |") or only rest markers ("| - |"). */
 export function isEmptyBar(b: Bar): boolean {
   return b.tokens.every((t) => t.kind === 'rest');

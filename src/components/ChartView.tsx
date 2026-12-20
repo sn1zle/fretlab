@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import {
   DYN_SYMBOL,
   DYN_ORDER,
+  groupBarBeats,
   isEmptyBar,
   maxBarsInSection,
   usedDynamics,
@@ -48,11 +49,7 @@ function renderToken(t: Token, i: number): ReactNode {
         </span>
       );
     case 'hold':
-      return (
-        <span key={i} className="sb-hold" title="hold previous chord">
-          /
-        </span>
-      );
+      return null; // holds are rendered as beat spans (groupBarBeats), never as "/"
     case 'rest':
       return (
         <span key={i} className="sb-rest" title="rest">
@@ -98,7 +95,11 @@ function Line({ line, inBlock }: { line: BarLine | TextLine; inBlock?: boolean }
                 className={'sb-bar' + multi + last}
                 style={n > 1 ? { ['--sb-n' as string]: String(n) } : undefined}
               >
-                {b.tokens.map(renderToken)}
+                {groupBarBeats(b.tokens).map((g, j) => (
+                  <span key={j} className="sb-beat" style={n > 1 ? { gridColumn: 'span ' + g.span } : undefined}>
+                    {g.token ? renderToken(g.token, j) : null}
+                  </span>
+                ))}
               </div>
             );
           })}
