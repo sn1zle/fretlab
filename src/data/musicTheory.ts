@@ -272,6 +272,7 @@ export interface DegreeSpec {
   triadOffsets: number[];
   arp7Intervals: Record<number, string>;
   arp7Offsets: number[];
+  /** Tones that give the mode its sound (semitones above the degree root). */
   characterOffsets: number[];
   avoidOffsets: number[];
   characteristics: string[];

@@ -1,6 +1,6 @@
 # Fretboard app — handover
 
-Self-contained notes for the next developer or AI agent. Verified against the codebase as of **v35** (2026-11-09). Companion doc for box names: [`docs/box-naming.md`](./box-naming.md).
+Self-contained notes for the next developer or AI agent. Verified against the codebase as of **v46** (2026-11-10). Companion doc for box names: [`docs/box-naming.md`](./box-naming.md).
 
 ---
 
@@ -67,7 +67,9 @@ Both should print `ALL … PASSED` / `ALL BOX-NAMING CHECKS PASSED`.
 | `src/components/ProgressionChips.tsx` | Draggable progression chord chips (`moveItem` / preview). |
 | `src/data/musicTheory.ts` | All music theory + Solopath planning + grips + box naming (~2k lines). **Start here for behaviour changes.** |
 | `src/data/reorder.ts` | Pure list helpers: `moveItem`, `remapIndexAfterMove`, `previewOrder`. |
-| `src/audio/guitarSynth.ts` | Optional click-to-hear (Web Audio). |
+| `src/data/highlightColors.ts` | Notes-field highlight styles (`HIGHLIGHT_WHITE`, 7-slot `HIGHLIGHT_PALETTE`); UI only, no theory (v42). |
+| `src/data/selection.ts` | Selection tool geometry (v43): `FretSelection`, `clampSelection`, `selectionFromCells`, `moveSelection`, `resizeSelection` (v44), `selectionHas` (v44), `cellAtPoint`; UI only, no theory. Tests: `npx tsx scripts/selectionTest.ts`. |
+| `src/data/lick.ts` | Lick tool (v45): `LickCell {str,fret}`, `sanitizeLick`, `toggleLickCell`, `findLickMatches(cells, tuning)` (same constellation elsewhere: string offset kept, whole-octave pitch shift, fret from each string's open pitch → G→B +1 automatically), `lickKeepSet`; pure geometry on the tuning, no theory. Tests: `npx tsx scripts/lickTest.ts` (David's C-D-F-G control example, bass, fret 0/24 clamps). |
 | `src/main.tsx` / `index.css` | Boot + Tailwind entry. |
 | `docs/box-naming.md` | Finger+string naming rules (authoritative). |
 | `scripts/solopathTest.ts` | Regression suite for theory/Solopath/overlays. |
@@ -101,7 +103,16 @@ Both should print `ALL … PASSED` / `ALL BOX-NAMING CHECKS PASSED`.
 | `fretboard:visType` | `scale` | `scale` \| `pentatonic` \| `triad` \| `arp7` |
 | `fretboard:labelMode` | `note` | `note` \| `degree` |
 | `fretboard:shapeOnly` | `false` | Plain white dots, no labels/colours |
-| `fretboard:showTension` | `false` | Highlight character/avoid tones |
+| `fretboard:showCharacter` | `false`* | Ring character tones (scale view) |
+| `fretboard:showAvoid` | `false`* | Dashed ring on avoid tones (scale view) |
+| `fretboard:showRoot` | — | **Unused since v42** (Root toggle removed; the root is highlighted via `noteStatesDeg` degree 1) |
+| `fretboard:showMode` | `false`† | Mode toggle: mode − pent tones in mode colour |
+| `fretboard:showPenta` | `false` | Penta toggle: thin neutral ring on pent notes |
+| `fretboard:noteStatesDeg` | `{}` | Notes field (v46): `{ "<degree number 1–7>": "hl" \| "hide" \| "normal" }`, regardless of alteration (3 = 3 or b3, 4 = 4 or #4, 5 = 5 or b5 …). Missing = normal, **except `1` (root): missing = highlight** (v42 seed); `"normal"` is only stored for `1` |
+| `fretboard:noteStates` | — | **Removed in v46.** Old semitone-keyed map (v41–v45); if present at load it seeds `noteStatesDeg` once (only while the new key is absent) and is deleted after the new key is written. Mapping 0→1, 1/2→2, 3/4→3, 5/6→4 (6 = the Lydian #4, not b5), 7→5, 8/9→6, 10/11→7; two old keys on one degree: highlight > hide > normal |
+| `fretboard:noteColors` | `false` | Notes-field Color toggle: each highlighted note gets its own colour (v42) |
+| `fretboard:selection` | `{}` | Selection tool box per instrument: `{ guitar?: {fret,w,str,n} \| null, bass4?: … }` (first fret, width in frets, top string index 0 = highest, string count); clamped to the instrument's strings on read (v43) |
+| `fretboard:lick` | `{}` | Lick tool cells per instrument: `{ guitar?: [{str,fret}], bass4?: … }`; off-board / duplicate cells dropped on read (`sanitizeLick`) (v45) |
 | `fretboard:pentaOverlay` | `off` | Off / Blues / mode id |
 | `fretboard:shapeSelection` | `[]` | Selected shape indices (empty = All) |
 | `fretboard:shapeOctaves` | `true` | Show +12 instance of selected boxes |
@@ -115,6 +126,10 @@ Both should print `ALL … PASSED` / `ALL BOX-NAMING CHECKS PASSED`.
 
 Legacy `fretboard:solopathStart` is removed on mount (old index-based start).
 
+\* v36: legacy `fretboard:showTension` (combined toggle) seeds both `showCharacter` and `showAvoid` (true → both on), then is removed on mount.
+
+† v38: the v36/v37 `fretboard:pentaShape` (which showed the mode colour tones) seeds `showMode`, then is removed on mount.
+
 ### Instruments / tunings
 
 - **Guitar** `STANDARD_STRINGS`: high→low labels `e B G D A E` (midi 64…40). Grips enabled.
@@ -126,6 +141,37 @@ Add more instruments by extending `INSTRUMENTS` in `musicTheory.ts`.
 
 ## 3. Feature inventory (current behaviour)
 
+### Layout (v39)
+
+Top to bottom:
+
+1. **Header:** title, mode subtitle + characteristics, Bright → Dark barometer.
+2. **Top row (only these):** Instrument (Guitar | Bass) · Key · Degrees (`I … vii°`, moved up from the fretboard card in v39; clicking one clears the progression selection, as before).
+3. **Fretboard card:** SVG fretboard (As-mode radio above it only in the Pentatonic view, which is unreachable while the dropdown is hidden), then a compact **tools row** of icon buttons with tooltips (`title` = full name + action, `aria-label` = name):
+   - Layers: Mode (solid mode-colour dot) · Character (gold ring) · Avoid (dashed red ring) · Penta (thin zinc-400 ring). (Root button removed in v42.) On = `bg-zinc-800`, off = dimmed icon, unavailable = disabled and faint.
+   - Labels: Notes (small eighth-note SVG icon, v41) · Intervals (`1`) · Shape only (three dots).
+   - Octave (`8va`, v40): the old `shapeOctaves` toggle (+12 repeat of the selected shapes). Same logic as before: **disabled while no shape is selected** — and with the shape selector hidden (shapes forced to All) it is currently always disabled; it comes alive when the selector is rebuilt. Hidden for Triad / 7th (string-set views) as before.
+   - **Select** (v43, dashed-rectangle icon, before Octave): click → drawing mode (pressed); press-drag on the neck draws a box snapped to whole frets × strings (min 1×1, frets 0–24), drawing mode ends on release. Outside the box the neck is dimmed exactly like Solopath (`#09090b` at 60 % through mask `sel-dim-mask`), the box gets a quiet `#a1a1aa` outline (rx 8, Solopath region geometry); notes inside keep all states/layers; **notes outside are not drawn at all** (v44, same as Solopath, which skips the regular note loop and draws only its region cells: the bare neck stays visible under the 60 % dim, no notes, rings, mode colours or highlights outside). **Move:** drag the box (snaps, stays on the board, size kept). **Resize** (v44): bottom-right handle, a small light-grey L corner (`#d4d4d8`, 3 px stroke) with an invisible 44 × 44 SVG-unit hit square (≈ 30 px on a phone) centred on the corner, drawn after the move area so it wins on tiny boxes; `nwse-resize` cursor; snaps to whole frets × strings, top-left corner anchored, min 1 × 1, clamped to fret 24 / last string (`resizeSelection`); handle hidden while drawing. **Clear:** click the Select button again (pressed while a box exists), or Escape. Click while drawing = cancel. Mouse, pen and touch via pointer events + pointer capture; `touch-action: none` on the box / draw layer and the existing non-passive `touchmove` guard stop page scroll while drawing, moving or resizing (on touch the box drags immediately, unlike Solopath's tap-first). **Solopath on:** button disabled ("not available with Solopath"), box not drawn, stored box returns afterwards. **Grips / progression chords:** box still applies (pure visual focus). Persisted per instrument in `fretboard:selection`. Pure maths in `src/data/selection.ts`.
+   - **Lick** (v45, four-dot icon, right of Select; small hint text next to it while on): click → Lick mode (pressed). Click any drawn note to pick / unpick it (cell = string + fret); picked notes get a small white badge dot top-right of the dot. With **≥ 2 picked**, `findLickMatches` finds every other place of exactly the same constellation: each note keeps its string offset to the others and its pitch class, the whole lick moves by Δstrings and a whole number of octaves (0 = same pitches on other strings, ±12, ±24 …); each target fret is derived from that string's open pitch, so the G→B major third gives the +1 fret on the far side and nothing else deforms (bass: all fourths, rigid moves). Off-board placements (fret < 0 or > 24) are dropped. Picked notes + all matches stay bright; **all other notes are dimmed** to 20 % (not removed). Each place gets a quiet outline under the notes (picked: solid `#e4e4e7` 55 %; other places: dashed `#a1a1aa` 40 %). Hint text: "Pick 2+ notes" below 2, otherwise "N more places". Control example (C I, picked C A3, D A5, F D3, G D5): 9 other places (A15/17 D15/17, E8/10 A8/10, E20/22 A20/22, D10/12 G10/12, D22/24 G22/24, G5/7 B6/8, G17/19 B18/20, B1/3 e1/3, B13/15 e13/15); G on low E fret 3 stays dimmed. **Clear:** click Lick again or Escape (Escape clears the lick first when Lick is on, the box only when Lick is off). Unpicking the last note keeps Lick mode on. **Hidden notes** (Notes field) are not drawn → not clickable; highlight colours render normally on bright and dimmed notes. **Solopath on:** disabled ("not available with Solopath"); **grip / progression chord shown:** disabled (other pitches are drawn); stored cells return afterwards. **With a Select box:** matches are computed on the whole neck, but the box still hides notes outside it; outlines only for places reaching into the box. While Lick is on the box is passive (no move / resize, handle hidden) so clicks reach the notes; the Select button still draws / clears a box (its draw layer then takes the clicks, Lick button cancels drawing). Persisted per instrument in `fretboard:lick`.
+   - **Side dots** (v40) under the SVG neck: small zinc dots (`#71717a`, r 2.5, 80 %) at `boardY + boardH + 25` (11 below the neck edge), at frets 3 5 7 9 15 17 19 21, pairs (±5) at 12 and 24, centred on `cx(fret)`. Always on, guitar and bass. Face inlays unchanged. With Solopath the fret numbers move below them (`boardY + boardH + 44`; SVG height `H` +10 in Solopath).
+   - **Notes field** (v41, last item of the tools row; built in `App.tsx`, passed as `toolsExtra`): the current view's notes (names or intervals per `labelMode`; root bold, notes that differ from major on zinc-800 as before). Click cycles **Normal → Highlight → Hide → Normal**. Highlight = coloured dot (v42, see below; was a halo in v41); Hide = pitch not drawn at all, layers included (chip: struck through, dim). Applies in Shape only too. State persists per **degree number 1–7** (v46, `fretboard:noteStatesDeg`, logic in `src/data/noteStates.ts`; number = digits of the interval label, so it works for all seven modes): Key and Degree changes keep it, e.g. 1/3/5 highlighted in Ionian → 1/b3/5 in Dorian, 4 hidden → #4 hidden in Lydian, 5 → b5 in Locrian. Penta / Triad / 7th filters still use the current degree's offsets but set and compare (pressed state) per degree number; pressing an active filter again sets every degree to normal, root included, as before. Color palette slot = degree number − 1 (1 = white … 7). Tests: `npx tsx scripts/noteStatesTest.ts`.
+     - **v42 highlight = coloured dot** (no halo): Color off → every highlighted note is drawn like the old Root dot (fill `#e4e4e7`, stroke `#ffffff` 2 px, label `#090a0f` bold). Color on (`fretboard:noteColors`, conic-gradient icon after the filters) → colour by **slot in the note list** (1st = root white, then red `#f87171`, amber `#fbbf24`, green `#4ade80`, sky `#38bdf8`, violet `#a78bfa`, fuchsia `#e879f9`; dark labels) — palette in `src/data/highlightColors.ts`, deliberately not `MODE_COLOUR_FILL`. Highlight fill wins over the Mode fill; Character / Avoid / Penta rings stay outside. Note buttons show the same fill when highlighted. Shape only: highlighted dots take their fill; a white highlight gets a dark centre dot so it stands out from the plain white dots. Under Solopath / grips / progression chords nothing is highlighted (so no white root there either).
+     - Quick filters **Penta · Triad · 7th** (degree's `pentatonicOffsets` / `triadOffsets` / `arp7Offsets`): notes outside → Hide; notes inside that were hidden → Normal; highlighted notes inside stay highlighted. Button looks pressed when the hide pattern equals that filter; clicking it again sets all notes to Normal.
+     - **Disabled and ignored** (field faded, buttons disabled, nothing hidden/highlighted on the board) while Solopath, a grip or a progression chord is shown — those views draw other pitches. Stored states come back afterwards.
+4. **Quiet row under the card:** Chord card (grips) only (the Notes summary moved into the tools row in v41; its Pentatonic-view overlay chips went with the old chip — that view is hidden).
+5. Progression + Solopath (unchanged).
+
+### Commented-out UI (v39: hidden, will rebuild)
+
+Commented out in `FretboardSVG.tsx` (one JSX block comment marked `v39: hidden, will rebuild`), **state and logic kept**:
+
+- **Vis-type dropdown** (Major Scale / Modes, Pentatonic, Triad, 7th). `App.tsx` forces `const visType = 'scale' as VisualizationType` while it is hidden; the stored `fretboard:visType` is kept but ignored (`_storedVisType`). Pentatonic / Triad / 7th views, As-mode radio and their logic are still in the code.
+- **Shape selector** (All, CAGED boxes / 3nps / string sets). (Octave was hidden with it in v39 and is back in the tools row since v40, still disabled without a selected shape.) `App.tsx` forces `selectedShapes = []` (All); stored `fretboard:shapeSelection` is kept but ignored; `fretboard:shapeOctaves` is still toggled by the Octave button once a shape can be selected.
+- Props used only by the hidden UI are aliased with `_` in the `FretboardSVG` destructuring (`_shapeCount`, `_onChangeVisType`, …) and the `DIATONIC_DEGREES` / `VISUALIZATION_TYPES` imports are commented there, so `noUnusedLocals` passes.
+
+Restore: uncomment the block, drop the `_` aliases / re-enable those imports, and undo the two `v39` lines in `App.tsx` (`visType`, `selectedShapes`).
+
+
 ### Keys, degrees, visualizations
 
 - **Keys:** 12 chromatic parent major keys with enharmonic spellings (`KEY_CHROMATIC_SPELLINGS`).
@@ -135,6 +181,7 @@ Add more instruments by extending `INSTRUMENTS` in `musicTheory.ts`.
 ### Display modes
 
 - **Notes | Intervals** (`labelMode`): note names vs interval labels on dots.
+- **No sound:** click-to-hear (Web Audio `src/audio/guitarSynth.ts`, click flash ring) was removed completely in v41; clicking a note does nothing.
 - **Shape only:** equal plain white circles (no text / role colours) — useful for contour practice.
 - **Guitar | Bass** instrument toggle.
 
@@ -154,6 +201,22 @@ Add more instruments by extending `INSTRUMENTS` in `musicTheory.ts`.
 
 - Build a progression from diatonic / borrowed / secondary chips; reorder via `ProgressionChips` + `reorder.ts`.
 - **Solopath:** with ≥2 chords, plans a staircase of regions (string sets + fret windows) up or down the neck; equal-size notes coloured by role (primary / secondary / color / passing); DnD boxes and chips; per-region string/fret overrides persisted per instrument.
+
+### Layer toggles (v38; since v39 icon buttons under the fretboard): Mode · Character · Avoid · Penta (Root removed v42)
+
+Independent layers over the notes being shown. **All off** = every note of the current view as the same neutral dot (root not highlighted).
+
+| Button | Available | Behaviour |
+|--------|-----------|-----------|
+| ~~Root~~ | — | **Removed in v42.** The white root is now a Notes-field highlight of interval 0 (seeded on by default). |
+| **Mode** | Scale, Triad, 7th (disabled in Pentatonic view — use the As-mode radio there —, with Solopath on, and while a progression chord / grip is shown) | Tones the current degree's mode adds to its pentatonic (`getDegreeModeColourNotes` = mode − pent) as solid `MODE_COLOUR_FILL` dots — shared `renderModeColourDot`, same look as the Pentatonic As-mode overlay. No Key/Degree remap. Triad / 7th: only chord tones outside the pent (e.g. maj7's 7, dom7's b7). |
+| **Character** | Scale view | Solid gold ring (`#c9a66b`, r 19.5) on `characterOffsets`. |
+| **Avoid** | Scale view | Dashed red ring (`#b97c7c`, r 19.5) on `avoidOffsets`. Both on one tone → Character moves out to r 23. |
+| **Penta** | Same as Mode | Thin neutral ring (`#a1a1aa`, 1.25 px, r 16.25, no fill) hugging the dot on pent notes (`pentatonicIntervals`) among the shown notes. Triad / 7th: no extra notes are added. |
+
+Shape only: Mode = solid mode-colour dots, Penta ring still drawn; Character / Avoid hidden as before. 3nps dimming dims all layers with the note. The dashed gold “characteristic tone” ghosts in the 7th view are unchanged (not a toggle).
+
+Avoid and character tones are David's agreed definitions in `DIATONIC_DEGREES` (`avoidOffsets`, `characterOffsets`): only Ionian has an avoid tone (4). Do not change them without David's OK.
 
 ### Pentatonic overlay radio (“As mode”)
 
@@ -262,6 +325,17 @@ Snapshots live in `/workspace/solopath-backup/vNN`. Early folders often contain 
 | v33 | Overlay radio gate: **Off** = plain pent; **Blues** = blues only; modes remap + colours. |
 | v34 | Pentatonic **finger+string** box names + `docs/box-naming.md` + tests. |
 | v35 | This handover document. |
+| v36 | Character / Avoid split into two toggles + Penta overlay toggle (theory data unchanged). |
+| v37 | Penta toggle: mode − pent tones in mode colour (As-mode style) instead of mode-tinted pent notes. |
+| v38 | Layer toggles Root · Mode · Character · Avoid · Penta; Penta = plain ring; Root toggle (default on). |
+| v39 | Layout: top row = Instrument · Key · Degrees; icon tools row under the fretboard; Notes/Chord row below it; vis dropdown, shape selector + Octave commented out (view forced to scale, shapes to All). |
+| v40 | Side dots under the neck (Solopath fret numbers moved below them); Octave (`8va`) back in the tools row (disabled while shapes are forced to All). |
+| v41 | Click-to-play removed (`src/audio/guitarSynth.ts` deleted); Notes icon = note SVG; Notes field in the tools row with Normal/Highlight/Hide per note + Penta/Triad/7th quick filters (`fretboard:noteStates`). |
+| v42 | Highlight colours the dot (old Root look) instead of a halo; Root toggle removed, root seeded as highlight; Color toggle with a 7-slot palette (`fretboard:noteColors`, `src/data/highlightColors.ts`). |
+| v43 | Selection tool: draw / move / clear a fret × string focus box, Solopath-style dimming (`fretboard:selection`, `src/data/selection.ts`). |
+| v44 | Selection like Solopath: notes outside the box are no longer drawn (neck stays, dimmed); bottom-right resize handle (snap, min 1×1, clamp, anchored); `resizeSelection` / `selectionHas` + `scripts/selectionTest.ts`. |
+| v45 | Lick tool: pick ≥ 2 notes, same constellation elsewhere across octaves (G→B +1 shift only), rest dimmed (`fretboard:lick`, `src/data/lick.ts`, `scripts/lickTest.ts`). |
+| v46 | Notes field states keyed by degree number 1–7 (`fretboard:noteStatesDeg`, one-time migration from `fretboard:noteStates`), `src/data/noteStates.ts` + `scripts/noteStatesTest.ts`. |
 
 ---
 

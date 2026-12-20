@@ -1,12 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  DIATONIC_DEGREES,
+  // DIATONIC_DEGREES, // v39: degree buttons moved to App.tsx
   type LabelMode,
   type NoteName,
   type RomanDegree,
   STANDARD_STRINGS,
   type Tuning,
-  VISUALIZATION_TYPES,
+  // VISUALIZATION_TYPES, // v39: vis-type dropdown hidden
   type VisualizationType,
   PENTA_OVERLAYS,
   type PentaOverlayId,
@@ -24,7 +24,9 @@ import {
   soloIsDrag,
   soloDragSnap,
 } from '../data/musicTheory';
-import { guitarSynth } from '../audio/guitarSynth';
+import { HIGHLIGHT_WHITE, type HighlightStyle } from '../data/highlightColors';
+import { type LickCell, LICK_MIN_NOTES, findLickMatches, lickKeepSet, lickKey, toggleLickCell } from '../data/lick';
+import { type FretSelection, cellAtPoint, moveSelection, resizeSelection, selectionFromCells, selectionHas } from '../data/selection';
 
 interface FretboardSVGProps {
   parentKey: NoteName;
@@ -42,8 +44,24 @@ interface FretboardSVGProps {
   fretCount?: number;
   characterOffsets: number[];
   avoidOffsets: number[];
-  showTension: boolean;
-  onToggleTension: () => void;
+  /** Ring the mode's character tones (scale view). */
+  showCharacter: boolean;
+  onToggleCharacter: () => void;
+  /** Dashed ring on the mode's avoid tones (scale view). */
+  showAvoid: boolean;
+  onToggleAvoid: () => void;
+  /** Root: white root dot (off = the root looks like every other note). */
+  /** Mode: tones the mode adds to its pentatonic (mode − pent) as solid mode-colour dots. */
+  showMode?: boolean;
+  onToggleMode?: () => void;
+  /** Penta: thin neutral ring on the pentatonic notes (no fill). */
+  showPenta?: boolean;
+  onTogglePenta?: () => void;
+  /** Pentatonic of the current degree (semitone above the focus root → interval label); empty = Mode / Penta unavailable. */
+  pentaShapeIntervals?: Record<number, string>;
+  pentaShapeName?: string;
+  /** Tones the current mode adds to that pentatonic (mode − pent, getDegreeModeColourNotes); drawn in modeColourFill. */
+  pentaShapeModeIntervals?: Record<number, string>;
   shapeCount: number;
   shapeLabels?: string[];
   /** Selected shape indices; empty = All. */
@@ -76,6 +94,20 @@ interface FretboardSVGProps {
   onSoloPin?: (index: number, pos: SoloPinPos | null, final: boolean) => void;
   /** Open strings, highest first (default: 6-string guitar). */
   tuning?: Tuning;
+  /** Notes field (v41): pitches (semitones above the focus root) hidden / highlighted on the board. */
+  hiddenOffsets?: number[];
+  /** Highlighted pitches → dot style (v42: highlight colours the dot itself; white = the old Root look). */
+  highlights?: Record<number, HighlightStyle>;
+  /** Extra controls appended to the tools row under the fretboard (the Notes field). */
+  toolsExtra?: React.ReactNode;
+  /** Selection tool (v43): focus window on the neck (null = none); setter null = clear. Off with Solopath. */
+  selection?: FretSelection | null;
+  onSelection?: (sel: FretSelection | null) => void;
+  /** Lick tool (v45): picked cells (per instrument, stored by the app) */
+  lick?: LickCell[];
+  onLick?: (cells: LickCell[]) => void;
+  /** Why the Lick tool is off right now (e.g. a chord is shown); null = available */
+  lickBlocked?: string | null;
 }
 
 export type SoloPinPos = { fret: number; str: number; w: number; n: number };
@@ -87,15 +119,22 @@ const SOLO_NOTE_R = NOTE_R;
 /** Shape-only mode: every shown note is the same plain white dot */
 const SHAPE_NOTE_R = NOTE_R;
 const SHAPE_FILL = '#fafafa';
+/** Penta ring hugs the dot; Character / Avoid rings sit outside it (both on: Character goes +3.5 further out). */
+const PENTA_RING_R = 16.25;
+const TENSION_RING_R = 19.5;
+/** Selection resize handle: invisible hit square (SVG units ≈ 30 px on a phone) centred on the corner. */
+const SEL_HANDLE_HIT = 44;
+/** Lick tool: opacity of notes that are not part of the lick or one of its other places. */
+const LICK_DIM_OPACITY = 0.2;
 const soloColor = (i: number) => SOLO_PALETTE[((i % SOLO_PALETTE.length) + SOLO_PALETTE.length) % SOLO_PALETTE.length];
 
 export const FretboardSVG: React.FC<FretboardSVGProps> = ({
   parentKey,
   focusRootChroma,
-  activeDegree,
-  onSelectDegree,
+  activeDegree: _activeDegree, // v39: only used by the hidden / moved toolbar UI
+  onSelectDegree: _onSelectDegree, // v39: only used by the hidden / moved toolbar UI
   visType,
-  onChangeVisType,
+  onChangeVisType: _onChangeVisType, // v39: only used by the hidden / moved toolbar UI
   semitones,
   labelMode,
   onChangeLabelMode,
@@ -104,12 +143,21 @@ export const FretboardSVG: React.FC<FretboardSVGProps> = ({
   fretCount = 24,
   characterOffsets,
   avoidOffsets,
-  showTension,
-  onToggleTension,
-  shapeCount = 0,
-  shapeLabels = [],
+  showCharacter,
+  onToggleCharacter,
+  showAvoid,
+  onToggleAvoid,
+  showMode = false,
+  onToggleMode,
+  showPenta = false,
+  onTogglePenta,
+  pentaShapeIntervals = {},
+  pentaShapeName = 'Pentatonic',
+  pentaShapeModeIntervals = {},
+  shapeCount: _shapeCount = 0, // v39: only used by the hidden / moved toolbar UI
+  shapeLabels: _shapeLabels = [], // v39: only used by the hidden / moved toolbar UI
   shapeSelection = [],
-  onToggleShape = () => {},
+  onToggleShape: _onToggleShape = () => {}, // v39: only used by the hidden / moved toolbar UI
   shapeOctaves = true,
   onChangeShapeOctaves,
   shapeCells = null,
@@ -126,12 +174,28 @@ export const FretboardSVG: React.FC<FretboardSVGProps> = ({
   onSoloOverride,
   onSoloPin,
   tuning = STANDARD_STRINGS,
+  hiddenOffsets = [],
+  highlights = {},
+  toolsExtra = null,
+  selection = null,
+  onSelection,
+  lick = [],
+  onLick,
+  lickBlocked = null,
 }) => {
+  const hiddenSet = new Set(hiddenOffsets);
+
   const tensionAvailable = visType === 'scale' || visType === 'scale3nps';
-  const tensionOn = tensionAvailable && showTension;
-  const [activeCell, setActiveCell] = useState<string | null>(null);
+  const characterOn = tensionAvailable && showCharacter;
+  const avoidOn = tensionAvailable && showAvoid;
   const [soloSelRaw, setSoloSel] = useState<number | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
+  // Selection tool (v43): drawing mode, live preview while drawing / moving, the running pointer
+  const [selDrawing, setSelDrawing] = useState(false);
+  const [selPreview, setSelPreview] = useState<FretSelection | null>(null);
+  const selDragRef = useRef<{ id: number } | null>(null);
+  // Lick tool (v45): picking mode (also on while picked cells exist)
+  const [lickPicking, setLickPicking] = useState(false);
   // a press on a box: a tap (select / play) until it moves SOLO_DRAG_THRESHOLD px, then a drag
   const soloDragRef = useRef<{
     i: number;
@@ -165,7 +229,16 @@ export const FretboardSVG: React.FC<FretboardSVGProps> = ({
 
   const soloChords = solopath && Array.isArray(solopath.chords) ? solopath.chords : [];
   const soloActive = soloChords.length > 0;
-  const H = (soloActive ? 306 : 310) - (210 - boardH); // solo: fret numbers move below the board, labels sit at their regions
+  // Penta overlay: on top of the scale / triad / 7th views; Solopath draws its own notes, pentatonic already is one
+  const pentaShapeOffsets = Object.keys(pentaShapeIntervals).map(Number);
+  const pentaShapeAvailable = !soloActive && visType !== 'pentatonic' && pentaShapeOffsets.length > 0;
+  const modeOn = pentaShapeAvailable && showMode;
+  const pentaOn = pentaShapeAvailable && showPenta;
+  const pentaOffMsg =
+    visType === 'pentatonic' ? 'Already showing the pentatonic' : soloActive ? 'Not available with Solopath' : 'Not available while a chord or grip is shown';
+  // v42: the Root toggle is gone — the white root is now a Notes-field highlight of interval 0
+  // solo: fret numbers move below the board (under the side dots), labels sit at their regions
+  const H = (soloActive ? 316 : 310) - (210 - boardH);
   const soloFocus = soloActive
     ? Math.min(Math.max(solopath?.focus ?? 0, 0), soloChords.length - 1)
     : 0;
@@ -255,10 +328,246 @@ export const FretboardSVG: React.FC<FretboardSVGProps> = ({
   useEffect(() => {
     const svg = svgRef.current;
     if (!svg) return;
-    const onTouchMove = (e: TouchEvent) => { if (soloDragRef.current?.dragging) e.preventDefault(); };
+    const onTouchMove = (e: TouchEvent) => { if (soloDragRef.current?.dragging || selDragRef.current) e.preventDefault(); };
     svg.addEventListener('touchmove', onTouchMove, { passive: false });
     return () => svg.removeEventListener('touchmove', onTouchMove);
   }, []);
+  // ---- Selection tool (v43) ----
+  const selAvailable = !!onSelection && !soloActive;
+  const shownSel = selAvailable ? selPreview ?? selection : null;
+  const selDrawingOn = selAvailable && selDrawing;
+  /** Same rectangle maths as a Solopath region. */
+  const selRect = (sel: FretSelection) => {
+    const x = boardX + sel.fret * colW + 2;
+    const w = sel.w * colW - 4;
+    const y = Math.max(neckTop, cy(sel.str) - rowH / 2 + 2);
+    const y2 = Math.min(neckBot, cy(sel.str + sel.n - 1) + rowH / 2 - 2);
+    return { x, y, w, h: y2 - y };
+  };
+  /** Press on the board (draw), the box (move) or its corner handle (resize): mouse, pen or touch; snaps to frets / strings. */
+  const selPointerDown = (e: React.PointerEvent, kind: 'draw' | 'move' | 'resize') => {
+    const svg = svgRef.current;
+    if (!svg || !onSelection || selDragRef.current || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const startSel = kind === 'draw' ? null : shownSel;
+    if (kind !== 'draw' && !startSel) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const r = svg.getBoundingClientRect();
+    const k = r.width > 0 ? W / r.width : 1; // screen px → SVG units
+    const toSvg = (ev: { clientX: number; clientY: number }) => ({ x: (ev.clientX - r.left) * k, y: (ev.clientY - r.top) * k });
+    const geo = { boardX, boardY, colW, rowH };
+    const p0 = toSvg(e);
+    const c0 = cellAtPoint(p0.x, p0.y, geo, nStr);
+    let last: FretSelection = startSel ?? selectionFromCells(c0, c0, nStr);
+    const id = e.pointerId;
+    selDragRef.current = { id };
+    try { svg.setPointerCapture(id); } catch { /* pointer gone */ }
+    document.body.style.cursor = kind === 'move' ? 'grabbing' : kind === 'resize' ? 'nwse-resize' : 'crosshair';
+    setSelPreview(last);
+    const onMove = (ev: PointerEvent) => {
+      if (ev.pointerId !== id) return;
+      ev.preventDefault();
+      const p = toSvg(ev);
+      const next = !startSel
+        ? selectionFromCells(c0, cellAtPoint(p.x, p.y, geo, nStr), nStr)
+        : kind === 'resize'
+        ? resizeSelection(startSel, p.x - p0.x, p.y - p0.y, colW, rowH, nStr)
+        : moveSelection(startSel, p.x - p0.x, p.y - p0.y, colW, rowH, nStr);
+      if (next.fret !== last.fret || next.w !== last.w || next.str !== last.str || next.n !== last.n) {
+        last = next;
+        setSelPreview(next);
+      }
+    };
+    const end = (commit: boolean) => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      selDragRef.current = null;
+      try { svg.releasePointerCapture(id); } catch { /* already released */ }
+      document.body.style.cursor = '';
+      setSelPreview(null);
+      if (commit) onSelection(last);
+      if (kind === 'draw') setSelDrawing(false);
+    };
+    const onUp = (ev: PointerEvent) => { if (ev.pointerId === id) end(true); };
+    const onCancel = (ev: PointerEvent) => { if (ev.pointerId === id) end(false); };
+    window.addEventListener('pointermove', onMove, { passive: false });
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+  };
+  // ---- Lick tool (v45) ----
+  const lickAvailable = !!onLick && !soloActive && !lickBlocked;
+  const lickOn = lickAvailable && (lickPicking || lick.length > 0);
+  const lickMatches = lickOn ? findLickMatches(lick, tuning) : [];
+  const lickReady = lickOn && lick.length >= LICK_MIN_NOTES;
+  const lickPicked = new Set(lickOn ? lick.map(lickKey) : []);
+  const lickKeep = lickReady ? lickKeepSet(lick, lickMatches) : null;
+  const onLickTool = () => {
+    if (!lickAvailable) return;
+    setSelDrawing(false);
+    if (lickOn) {
+      setLickPicking(false);
+      onLick?.([]);
+    } else setLickPicking(true);
+  };
+  /** Lick on: every drawn note is clickable (pick / unpick), the rest of the neck dims once 2+ notes are picked. */
+  const lickWrap = (sIdx: number, fret: number, el: React.ReactNode) => {
+    if (!el || !lickOn) return el;
+    const k = `${sIdx}-${fret}`;
+    const picked = lickPicked.has(k);
+    return (
+      <g
+        key={`lick-${k}`}
+        opacity={lickKeep && !lickKeep.has(k) ? LICK_DIM_OPACITY : 1}
+        className="cursor-pointer"
+        onClick={() => {
+          setLickPicking(true); // stay in Lick mode even when the last note is unpicked
+          onLick?.(toggleLickCell(lick, { str: sIdx, fret }));
+        }}
+      >
+        {el}
+        {picked && (
+          <circle cx={cx(fret) + 10} cy={cy(sIdx) - 10} r={4} fill="#f4f4f5" stroke="#09090b" strokeWidth={1.5} pointerEvents="none" />
+        )}
+      </g>
+    );
+  };
+  /** Quiet outline per place of the lick (picked = solid, other places = dashed), under the notes. */
+  function renderLickGroups() {
+    const box = (cells: LickCell[]) => {
+      const f0 = Math.min(...cells.map((c) => c.fret));
+      const f1 = Math.max(...cells.map((c) => c.fret));
+      const s0 = Math.min(...cells.map((c) => c.str));
+      const s1 = Math.max(...cells.map((c) => c.str));
+      return { x: cx(f0) - colW / 2 + 4, y: cy(s0) - rowH / 2 + 3, w: (f1 - f0 + 1) * colW - 8, h: (s1 - s0 + 1) * rowH - 6 };
+    };
+    // with a Select box: only places that reach into the box (notes outside it are not drawn)
+    const groups = [{ cells: lick, own: true }, ...lickMatches.map((m) => ({ cells: m.cells, own: false }))].filter(
+      (g) => !shownSel || g.cells.some((c) => selectionHas(shownSel, c.str, c.fret))
+    );
+    return (
+      <g pointerEvents="none">
+        {groups.map((g, i) => {
+          const r = box(g.cells);
+          return (
+            <rect
+              key={`lick-group-${i}`}
+              x={r.x}
+              y={r.y}
+              width={r.w}
+              height={r.h}
+              rx={10}
+              fill="none"
+              stroke={g.own ? '#e4e4e7' : '#a1a1aa'}
+              strokeOpacity={g.own ? 0.55 : 0.4}
+              strokeWidth={1.25}
+              strokeDasharray={g.own ? undefined : '4 4'}
+            />
+          );
+        })}
+      </g>
+    );
+  }
+  // Escape: clear the lick if the Lick tool is on, otherwise cancel drawing and clear the box (desktop)
+  useEffect(() => {
+    if (!selDrawing && !selection && !lickOn) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (lickOn) {
+        setLickPicking(false);
+        onLick?.([]);
+        return;
+      }
+      setSelDrawing(false);
+      onSelection?.(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selDrawing, selection, onSelection, lickOn, onLick]);
+  const onSelectTool = () => {
+    if (!selAvailable) return;
+    if (selDrawing) setSelDrawing(false);
+    else if (selection) onSelection?.(null);
+    else setSelDrawing(true);
+  };
+  function renderSelection() {
+    const sel = shownSel;
+    const r = sel ? selRect(sel) : null;
+    return (
+      <g>
+        {r && sel && (
+          <>
+            <defs>
+              <mask id="sel-dim-mask" maskUnits="userSpaceOnUse">
+                <rect x={0} y={0} width={W} height={H} fill="white" />
+                <rect x={r.x} y={r.y} width={r.w} height={r.h} rx={8} fill="black" />
+              </mask>
+            </defs>
+            {/* Outside the box: neck dimmed exactly like Solopath; notes there are not drawn at all (note loop) */}
+            <rect
+              x={boardX - 6}
+              y={boardY - 22}
+              width={boardW + 12}
+              height={boardH + 44}
+              fill="#09090b"
+              fillOpacity={0.6}
+              mask="url(#sel-dim-mask)"
+              pointerEvents="none"
+            />
+            <rect
+              x={r.x}
+              y={r.y}
+              width={r.w}
+              height={r.h}
+              rx={8}
+              fill="#ffffff"
+              fillOpacity={0.001}
+              stroke="#a1a1aa"
+              strokeOpacity={selPreview ? 0.95 : 0.7}
+              strokeWidth={1.5}
+              style={{ cursor: selDrawingOn ? 'crosshair' : 'grab', touchAction: 'none' }}
+              pointerEvents={lickOn && !selDrawingOn ? 'none' : undefined}
+              onPointerDown={selDrawingOn || lickOn ? undefined : (e) => selPointerDown(e, 'move')}
+            >
+              <title>{`Frets ${sel.fret}–${sel.fret + sel.w - 1} · drag to move`}</title>
+            </rect>
+            {/* Resize handle (bottom-right): small grey corner, generous invisible hit area that wins over the move area */}
+            {!selDrawingOn && !lickOn && (
+              <g style={{ cursor: 'nwse-resize', touchAction: 'none' }} onPointerDown={(e) => selPointerDown(e, 'resize')}>
+                <title>Drag to resize</title>
+                <rect x={r.x + r.w - SEL_HANDLE_HIT / 2} y={r.y + r.h - SEL_HANDLE_HIT / 2} width={SEL_HANDLE_HIT} height={SEL_HANDLE_HIT} fill="#ffffff" fillOpacity={0.001} />
+                <path
+                  d={`M${r.x + r.w - 3} ${r.y + r.h - 13} V${r.y + r.h - 3} H${r.x + r.w - 13}`}
+                  fill="none"
+                  stroke="#d4d4d8"
+                  strokeOpacity={selPreview ? 1 : 0.85}
+                  strokeWidth={3}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  pointerEvents="none"
+                />
+              </g>
+            )}
+          </>
+        )}
+        {selDrawingOn && (
+          <rect
+            x={boardX}
+            y={neckTop - 8}
+            width={boardW}
+            height={neckBot - neckTop + 16}
+            fill="#ffffff"
+            fillOpacity={0.001}
+            style={{ cursor: 'crosshair', touchAction: 'none' }}
+            onPointerDown={(e) => selPointerDown(e, 'draw')}
+          >
+            <title>Drag to draw a box</title>
+          </rect>
+        )}
+      </g>
+    );
+  }
+
   const soloLoopHint = (c: SolopathChord) => c.wrap && c.jumpToNext && soloChords.length > 1;
   const soloLabelText = (c: SolopathChord, i: number) => `${i + 1} ${c.name}`;
   const soloLabelSub = (c: SolopathChord) => `${c.shapeLabel && c.shapeLabel !== 'scale' ? c.shapeLabel : ''}${soloLoopHint(c) ? `${c.shapeLabel && c.shapeLabel !== 'scale' ? ' · ' : ''}↺ to 1` : ''}`;
@@ -289,13 +598,6 @@ export const FretboardSVG: React.FC<FretboardSVGProps> = ({
       return { x: pick.x, y: pick.y + h - 3 };
     });
   })();
-
-  const handleNoteClick = (stringIdx: number, fret: number, midi: number) => {
-    guitarSynth.playNote(midi, 1.25, 0.8);
-    const id = `${stringIdx}-${fret}`;
-    setActiveCell(id);
-    setTimeout(() => setActiveCell(null), 380);
-  };
 
   function renderSoloRegions() {
     const focus = soloChords[soloFocus];
@@ -459,7 +761,6 @@ export const FretboardSVG: React.FC<FretboardSVGProps> = ({
             >
               {cells.map((x) => {
                 const id = key(x);
-                const midi = (tuning[x.s]?.midi ?? 0) + x.f;
                 const px = cx(x.f);
                 const py = cy(x.s);
                 const label = labelMode === 'note' ? x.name : x.label;
@@ -467,9 +768,8 @@ export const FretboardSVG: React.FC<FretboardSVGProps> = ({
                 const isEnd = stepEnds.has(id);
                 const roleName = x.role === 'primary' ? 'target' : x.semi === 0 ? 'root' : x.role === 'passing' ? 'passing note' : 'chord tone';
                 return (
-                  <g key={id} onClick={() => handleNoteClick(x.s, x.f, midi)} className="cursor-pointer">
+                  <g key={id}>
                     <title>{`${c.name}: ${x.name} (${x.label}) · ${roleName}`}</title>
-                    {activeCell === id && <circle cx={px} cy={py} r={19} fill="none" stroke="#e4e4e7" strokeWidth={1.5} opacity={0.7} />}
                     {isEnd && !shapeOnly && <circle cx={px} cy={py} r={SOLO_NOTE_R + 3.5} fill="none" stroke={stepOut.has(id) ? soloColor(c.colorIndex) : nextCol} strokeOpacity={0.75} strokeWidth={1.25} />}
                     {shapeOnly ? (
                       <circle cx={px} cy={py} r={SHAPE_NOTE_R} fill={SHAPE_FILL} />
@@ -646,181 +946,101 @@ export const FretboardSVG: React.FC<FretboardSVGProps> = ({
     );
   }
 
+  /**
+   * A mode colour tone (mode − pent): solid MODE_COLOUR_FILL dot. Shared by the Pentatonic "As mode"
+   * overlay and the Penta toggle in the other views so both look the same.
+   */
+  const renderModeColourDot = (sIdx: number, fret: number, midi: number, interval: string) => {
+    const gx = cx(fret);
+    const gy = cy(sIdx);
+    if (shapeOnly) {
+      return (
+        <>
+          <title>Mode colour</title>
+          <circle cx={gx} cy={gy} r={SHAPE_NOTE_R} fill={modeColourFill} />
+        </>
+      );
+    }
+    const oLabel = labelMode === 'note' ? getNoteNameForKey(midi, parentKey) : interval;
+    return (
+      <>
+        <title>{`Mode colour: ${oLabel}`}</title>
+        <circle cx={gx} cy={gy} r={NOTE_R} fill={modeColourFill} stroke="#ffffff55" strokeWidth={1} />
+        <text
+          x={gx}
+          y={gy + 4}
+          fill={MODE_COLOUR_TEXT}
+          fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+          fontSize={oLabel.length > 2 ? 10 : 11.5}
+          fontWeight="700"
+          textAnchor="middle"
+        >
+          {oLabel}
+        </text>
+      </>
+    );
+  };
+
   return (
     <div className="w-full bg-[#13161c] border border-zinc-800/80 rounded-2xl p-4 sm:p-6 shadow-xl space-y-4">
-      {/* Fretboard Toolbar: Diatonic Degree Buttons (I..vii°) + Dropdown + Small Toggle */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-zinc-800/60">
-        {/* Diatonic Chord Degree Buttons (I ii iii IV V vi vii°) */}
-        <div className="flex items-center gap-1.5 flex-wrap">
-          <span className="text-xs font-medium text-zinc-400 mr-1">
-            Degrees:
-          </span>
-          {DIATONIC_DEGREES.map((deg) => {
-            const isSelected = activeDegree === deg.roman;
+      {/* v39: hidden, will rebuild. Vis-type dropdown + shape selector (All / boxes / 3nps / string sets). (Octave is back in the tools row since v40.)
+         visType is forced to 'scale' and the shape selection to All in App.tsx while this is hidden.
+         Restore: uncomment, drop the `_` prop aliases + VISUALIZATION_TYPES import note, undo the two v39 lines in App.tsx.
+        <select
+          id="vis-select"
+          aria-label="Choose scale or arpeggio"
+          value={visType}
+          onChange={(e) =>
+            onChangeVisType(e.target.value as VisualizationType)
+          }
+          className="bg-[#0c0e12] text-zinc-100 text-xs font-medium px-3 py-1.5 rounded-lg border border-zinc-800 hover:border-zinc-700 focus:outline-none focus:border-zinc-500 cursor-pointer"
+        >
+          {VISUALIZATION_TYPES.map((opt) => (
+            <option key={opt.id} value={opt.id}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
 
-            return (
+        {shapeCount > 0 && (
+          <div className="inline-flex items-center gap-1.5 flex-wrap">
+            <div className="inline-flex items-center rounded-lg bg-[#0c0e12] p-0.5 border border-zinc-800">
+              <span className="px-2 text-[11px] text-zinc-500">
+                {visType === 'pentatonic' ? 'Shape' : visType === 'triad' || visType === 'arp7' ? 'Strings' : '3nps Position'}
+              </span>
               <button
-                key={deg.roman}
                 type="button"
-                onClick={() => onSelectDegree(deg.roman)}
-                className={`px-2.5 py-1.5 rounded-lg font-mono text-xs transition cursor-pointer border flex items-baseline gap-1.5 ${
-                  isSelected
-                    ? 'bg-zinc-100 text-zinc-950 border-zinc-100 font-bold shadow-sm'
-                    : 'bg-[#0c0e12] text-zinc-300 border-zinc-800 hover:border-zinc-700 hover:text-zinc-100'
+                onClick={() => onToggleShape(null)}
+                aria-pressed={shapeSelection.length === 0}
+                title="Show all notes (no shape filter)"
+                className={`px-2 py-1 rounded-md text-xs font-mono transition cursor-pointer ${
+                  shapeSelection.length === 0 ? 'bg-zinc-800 text-zinc-100 shadow-sm' : 'text-zinc-500 hover:text-zinc-300'
                 }`}
               >
-                <span>{deg.roman}</span>
+                All
               </button>
-            );
-          })}
-        </div>
-
-        {/* Right side: Dropdown + Compact Toggle */}
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <button
-            type="button"
-            onClick={onToggleTension}
-            disabled={!tensionAvailable}
-            aria-pressed={tensionOn}
-            title={tensionAvailable ? 'Highlight character and avoid notes' : 'Only available in the scale view'}
-            className={`inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition ${
-              !tensionAvailable
-                ? 'bg-[#0c0e12] text-zinc-700 border-zinc-900 cursor-not-allowed'
-                : tensionOn
-                ? 'bg-zinc-800 text-zinc-100 border-zinc-700 cursor-pointer'
-                : 'bg-[#0c0e12] text-zinc-500 border-zinc-800 hover:text-zinc-300 cursor-pointer'
-            }`}
-          >
-            <span className="inline-flex items-center gap-1">
-              <span className="w-2.5 h-2.5 rounded-full border-[1.5px] border-[#c9a66b]" />
-              Character
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="w-2.5 h-2.5 rounded-full border-[1.5px] border-dashed border-[#b97c7c]" />
-              Avoid
-            </span>
-          </button>
-
-          <select
-            id="vis-select"
-            aria-label="Choose scale or arpeggio"
-            value={visType}
-            onChange={(e) =>
-              onChangeVisType(e.target.value as VisualizationType)
-            }
-            className="bg-[#0c0e12] text-zinc-100 text-xs font-medium px-3 py-1.5 rounded-lg border border-zinc-800 hover:border-zinc-700 focus:outline-none focus:border-zinc-500 cursor-pointer"
-          >
-            {VISUALIZATION_TYPES.map((opt) => (
-              <option key={opt.id} value={opt.id}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-
-          {shapeCount > 0 && (
-            <div className="inline-flex items-center gap-1.5 flex-wrap">
-              <div className="inline-flex items-center rounded-lg bg-[#0c0e12] p-0.5 border border-zinc-800">
-                <span className="px-2 text-[11px] text-zinc-500">
-                  {visType === 'pentatonic' ? 'Shape' : visType === 'triad' || visType === 'arp7' ? 'Strings' : '3nps Position'}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onToggleShape(null)}
-                  aria-pressed={shapeSelection.length === 0}
-                  title="Show all notes (no shape filter)"
-                  className={`px-2 py-1 rounded-md text-xs font-mono transition cursor-pointer ${
-                    shapeSelection.length === 0 ? 'bg-zinc-800 text-zinc-100 shadow-sm' : 'text-zinc-500 hover:text-zinc-300'
-                  }`}
-                >
-                  All
-                </button>
-                {Array.from({ length: shapeCount }, (_, k) => k).map((k) => {
-                  const active = shapeSelection.includes(k);
-                  return (
-                    <button
-                      key={k}
-                      type="button"
-                      onClick={() => onToggleShape(k)}
-                      aria-pressed={active}
-                      title={`Box ${k + 1} · ${shapeLabels[k] ?? k + 1} — toggle shape (several can be on at once)`}
-                      className={`px-2 py-1 rounded-md text-xs font-mono transition cursor-pointer ${
-                        active ? 'bg-zinc-800 text-zinc-100 shadow-sm' : 'text-zinc-500 hover:text-zinc-300'
-                      }`}
-                    >
-                      {shapeLabels[k] ?? k + 1}
-                    </button>
-                  );
-                })}
-              </div>
-              {onChangeShapeOctaves && (
-                <button
-                  type="button"
-                  onClick={() => onChangeShapeOctaves(!shapeOctaves)}
-                  disabled={shapeSelection.length === 0}
-                  aria-pressed={shapeOctaves && shapeSelection.length > 0}
-                  title={
-                    shapeSelection.length === 0
-                      ? 'Select a shape to show or hide its octave up the neck'
-                      : shapeOctaves
-                      ? 'Hide the octave repeat of each selected shape'
-                      : 'Show the octave repeat of each selected shape'
-                  }
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition ${
-                    shapeSelection.length === 0
-                      ? 'bg-[#0c0e12] text-zinc-700 border-zinc-900 cursor-not-allowed'
-                      : shapeOctaves
-                      ? 'bg-zinc-800 text-zinc-100 border-zinc-700 cursor-pointer'
-                      : 'bg-[#0c0e12] text-zinc-500 border-zinc-800 hover:text-zinc-300 cursor-pointer'
-                  }`}
-                >
-                  Octave
-                </button>
-              )}
+              {Array.from({ length: shapeCount }, (_, k) => k).map((k) => {
+                const active = shapeSelection.includes(k);
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => onToggleShape(k)}
+                    aria-pressed={active}
+                    title={`Box ${k + 1} · ${shapeLabels[k] ?? k + 1} — toggle shape (several can be on at once)`}
+                    className={`px-2 py-1 rounded-md text-xs font-mono transition cursor-pointer ${
+                      active ? 'bg-zinc-800 text-zinc-100 shadow-sm' : 'text-zinc-500 hover:text-zinc-300'
+                    }`}
+                  >
+                    {shapeLabels[k] ?? k + 1}
+                  </button>
+                );
+              })}
             </div>
-          )}
-
-          {/* Small compact toggle: Notes / Intervals / Shape (plain dots) */}
-          <div className="inline-flex items-center rounded-lg bg-[#0c0e12] p-0.5 border border-zinc-800">
-            <button
-              type="button"
-              onClick={() => { onChangeLabelMode('note'); onChangeShapeOnly?.(false); }}
-              aria-pressed={!shapeOnly && labelMode === 'note'}
-              className={`px-2.5 py-1 rounded-md text-xs font-medium transition cursor-pointer ${
-                !shapeOnly && labelMode === 'note'
-                  ? 'bg-zinc-800 text-zinc-100 shadow-sm'
-                  : 'text-zinc-500 hover:text-zinc-300'
-              }`}
-            >
-              Notes
-            </button>
-            <button
-              type="button"
-              onClick={() => { onChangeLabelMode('degree'); onChangeShapeOnly?.(false); }}
-              aria-pressed={!shapeOnly && labelMode === 'degree'}
-              className={`px-2.5 py-1 rounded-md text-xs font-medium transition cursor-pointer ${
-                !shapeOnly && labelMode === 'degree'
-                  ? 'bg-zinc-800 text-zinc-100 shadow-sm'
-                  : 'text-zinc-500 hover:text-zinc-300'
-              }`}
-            >
-              Intervals
-            </button>
-            {onChangeShapeOnly && (
-              <button
-                type="button"
-                onClick={() => onChangeShapeOnly(true)}
-                aria-pressed={shapeOnly}
-                title="Show only the shape: plain dots, no note names or intervals"
-                className={`px-2.5 py-1 rounded-md text-xs font-medium transition cursor-pointer ${
-                  shapeOnly ? 'bg-zinc-800 text-zinc-100 shadow-sm' : 'text-zinc-500 hover:text-zinc-300'
-                }`}
-              >
-                Shape
-              </button>
-            )}
+            // Octave: v40 moved to the tools row under the fretboard
           </div>
-        </div>
-      </div>
+        )}
+      */}
 
       {/* Parallel mode: remaps Key+Degree so this root becomes that mode; Blues is a note overlay */}
       {visType === 'pentatonic' && onChangePentaOverlay && (
@@ -911,7 +1131,7 @@ export const FretboardSVG: React.FC<FretboardSVGProps> = ({
             <text
               key={`fret-num-${fret}`}
               x={cx(fret)}
-              y={soloActive ? boardY + boardH + 34 : boardY - 24}
+              y={soloActive ? boardY + boardH + 44 : boardY - 24}
               fill={markedFrets.includes(fret) ? '#a1a1aa' : '#52525b'}
               fontSize={12}
               fontWeight={
@@ -956,6 +1176,19 @@ export const FretboardSVG: React.FC<FretboardSVGProps> = ({
               );
             }
             return null;
+          })}
+
+          {/* Side dots (v40): small marks on the edge just under the neck, like a guitar's side dots */}
+          {markedFrets.map((fret) => {
+            const sy = boardY + boardH + 25; // 11 below the neck edge; Solopath fret numbers sit under them
+            const xs = doubleInlayFrets.includes(fret) ? [cx(fret) - 5, cx(fret) + 5] : [cx(fret)];
+            return (
+              <g key={`side-dot-${fret}`} pointerEvents="none">
+                {xs.map((x) => (
+                  <circle key={x} cx={x} cy={sy} r={2.5} fill="#71717a" fillOpacity={0.8} />
+                ))}
+              </g>
+            );
           })}
 
           {/* Fret Wires & Nut */}
@@ -1026,14 +1259,20 @@ export const FretboardSVG: React.FC<FretboardSVGProps> = ({
 
           {soloActive && renderSolopath()}
 
-          {/* Scale / Arpeggio Note Nodes */}
+          {lickReady && renderLickGroups()}
+
+          {/* Scale / Arpeggio Note Nodes (Lick tool wraps each drawn note: click to pick, dim outside the lick) */}
           {!soloActive && tuning.map((str, sIdx) =>
-            Array.from({ length: cols }).map((_, fret) => {
+            Array.from({ length: cols }).map((_, fret) => lickWrap(sIdx, fret, (() => {
               const midi = str.midi + fret;
               const noteChroma = ((midi % 12) + 12) % 12;
               const semiFromFocusRoot =
                 (noteChroma - focusRootChroma + 12) % 12;
               const degree = semitones[semiFromFocusRoot];
+              // Notes field (v41): hidden pitches are not drawn at all (layers included)
+              if (hiddenSet.has(semiFromFocusRoot)) return null;
+              // Selection (v44): like Solopath, notes outside the box are not drawn at all
+              if (shownSel && !selectionHas(shownSel, sIdx, fret)) return null;
 
               if (!degree) {
                 const overlay = overlayIntervals[semiFromFocusRoot];
@@ -1052,33 +1291,9 @@ export const FretboardSVG: React.FC<FretboardSVGProps> = ({
                       shapeRanges.some((r) => fret >= r.min && fret <= r.max);
                     if (!inShapeBox) return null;
                   }
-                  const gx = cx(fret);
-                  const gy = cy(sIdx);
-                  const oLabel = labelMode === 'note' ? getNoteNameForKey(midi, parentKey) : overlay;
-                  const fill = modeColourFill;
-                  if (shapeOnly) {
-                    return (
-                      <g key={gCell} onClick={() => handleNoteClick(sIdx, fret, midi)} className="cursor-pointer">
-                        <title>Mode colour</title>
-                        <circle cx={gx} cy={gy} r={SHAPE_NOTE_R} fill={fill} />
-                      </g>
-                    );
-                  }
                   return (
-                    <g key={gCell} onClick={() => handleNoteClick(sIdx, fret, midi)} className="cursor-pointer">
-                      <title>{`Mode colour: ${oLabel}`}</title>
-                      <circle cx={gx} cy={gy} r={NOTE_R} fill={fill} stroke="#ffffff55" strokeWidth={1} />
-                      <text
-                        x={gx}
-                        y={gy + 4}
-                        fill={MODE_COLOUR_TEXT}
-                        fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-                        fontSize={oLabel.length > 2 ? 10 : 11.5}
-                        fontWeight="700"
-                        textAnchor="middle"
-                      >
-                        {oLabel}
-                      </text>
+                    <g key={gCell}>
+                      {renderModeColourDot(sIdx, fret, midi, overlay)}
                     </g>
                   );
                 }
@@ -1087,11 +1302,7 @@ export const FretboardSVG: React.FC<FretboardSVGProps> = ({
                 const gy = cy(sIdx);
                 const gLabel = labelMode === 'note' ? getNoteNameForKey(midi, parentKey) : ghost;
                 return (
-                  <g
-                    key={gCell}
-                    onClick={() => handleNoteClick(sIdx, fret, midi)}
-                    className="cursor-pointer"
-                  >
+                  <g key={gCell}>
                     <title>Characteristic tone (typical extension)</title>
                     <circle cx={gx} cy={gy} r={NOTE_R} fill="#13161c" stroke="#c9a66b" strokeWidth={1.5} strokeDasharray="3 2.5" />
                     <text
@@ -1109,76 +1320,277 @@ export const FretboardSVG: React.FC<FretboardSVGProps> = ({
                 );
               }
 
-              const isRoot = semiFromFocusRoot === 0;
+              // Notes field: a highlighted pitch colours the dot itself (wins over the Mode fill)
+              const hl = highlights[semiFromFocusRoot];
               const noteName = getNoteNameForKey(midi, parentKey);
               const label = labelMode === 'note' ? noteName : degree;
               const x = cx(fret);
               const y = cy(sIdx);
               const cellId = `${sIdx}-${fret}`;
-              const isClicked = activeCell === cellId;
               const inShape = !shapeCells || shapeCells.has(cellId);
-              const isCharacter = tensionOn && characterOffsets.includes(semiFromFocusRoot);
-              const isAvoid = tensionOn && avoidOffsets.includes(semiFromFocusRoot);
+              const isCharacter = characterOn && characterOffsets.includes(semiFromFocusRoot);
+              const isAvoid = avoidOn && avoidOffsets.includes(semiFromFocusRoot);
+              // Mode: tones the mode adds on top of the pent, drawn like the As-mode colours
+              const modeAdd = modeOn ? pentaShapeModeIntervals[semiFromFocusRoot] : undefined;
+              // Penta: thin neutral ring hugging the dot (Character / Avoid rings sit further out)
+              const isPenta = pentaOn && pentaShapeOffsets.includes(semiFromFocusRoot);
+              const pentaRing = isPenta && (
+                <circle cx={x} cy={y} r={PENTA_RING_R} fill="none" stroke="#a1a1aa" strokeWidth={1.25} pointerEvents="none" />
+              );
 
               if (shapeOnly) {
                 if (!inShape) return null;
                 return (
-                  <g key={cellId} onClick={() => handleNoteClick(sIdx, fret, midi)} className="cursor-pointer">
-                    {isClicked && <circle cx={x} cy={y} r={19} fill="none" stroke="#e4e4e7" strokeWidth={1.5} opacity={0.6} />}
-                    <circle cx={x} cy={y} r={SHAPE_NOTE_R} fill={SHAPE_FILL} />
+                  <g key={cellId}>
+                    {pentaRing}
+                    {hl ? (
+                      <>
+                        <circle cx={x} cy={y} r={SHAPE_NOTE_R} fill={hl.fill} />
+                        {/* white highlight on white shape dots: a dark centre keeps it distinguishable */}
+                        {hl.fill === HIGHLIGHT_WHITE.fill && <circle cx={x} cy={y} r={4.5} fill="#090a0f" />}
+                      </>
+                    ) : modeAdd ? (
+                      renderModeColourDot(sIdx, fret, midi, modeAdd)
+                    ) : (
+                      <circle cx={x} cy={y} r={SHAPE_NOTE_R} fill={SHAPE_FILL} />
+                    )}
                   </g>
                 );
               }
 
               return (
-                <g
-                  key={cellId}
-                  onClick={() => handleNoteClick(sIdx, fret, midi)}
-                  className="cursor-pointer"
-                  opacity={inShape ? 1 : 0.13}
-                >
-                  {isClicked && (
-                    <circle
-                      cx={x}
-                      cy={y}
-                      r={19}
-                      fill="none"
-                      stroke="#e4e4e7"
-                      strokeWidth={1.75}
-                      opacity={0.7}
-                    />
-                  )}
+                <g key={cellId} opacity={inShape ? 1 : 0.13}>
                   {isCharacter && (
-                    <circle cx={x} cy={y} r={isAvoid ? 21.5 : 18} fill="none" stroke="#c9a66b" strokeWidth={1.75} />
+                    <circle cx={x} cy={y} r={isAvoid ? TENSION_RING_R + 3.5 : TENSION_RING_R} fill="none" stroke="#c9a66b" strokeWidth={1.75} />
                   )}
                   {isAvoid && (
-                    <circle cx={x} cy={y} r={18} fill="none" stroke="#b97c7c" strokeWidth={1.75} strokeDasharray="3 2.5" />
+                    <circle cx={x} cy={y} r={TENSION_RING_R} fill="none" stroke="#b97c7c" strokeWidth={1.75} strokeDasharray="3 2.5" />
                   )}
-                  <circle
-                    cx={x}
-                    cy={y}
-                    r={NOTE_R}
-                    fill={isRoot ? '#e4e4e7' : '#272c37'}
-                    stroke={isRoot ? '#ffffff' : '#525b6d'}
-                    strokeWidth={isRoot ? 2 : 1.25}
-                  />
-                  <text
-                    x={x}
-                    y={y + 4}
-                    fill={isRoot ? '#090a0f' : '#f4f4f5'}
-                    fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-                    fontSize={label.length > 2 ? 10.5 : 12}
-                    fontWeight={isRoot ? '700' : '600'}
-                    textAnchor="middle"
-                  >
-                    {label}
-                  </text>
+                  {pentaRing}
+                  {modeAdd && !hl ? (
+                    renderModeColourDot(sIdx, fret, midi, modeAdd)
+                  ) : (
+                    <>
+                      <circle
+                        cx={x}
+                        cy={y}
+                        r={NOTE_R}
+                        fill={hl ? hl.fill : '#272c37'}
+                        stroke={hl ? hl.stroke : '#525b6d'}
+                        strokeWidth={hl ? 2 : 1.25}
+                      />
+                      <text
+                        x={x}
+                        y={y + 4}
+                        fill={hl ? hl.text : '#f4f4f5'}
+                        fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+                        fontSize={label.length > 2 ? 10.5 : 12}
+                        fontWeight={hl ? '700' : '600'}
+                        textAnchor="middle"
+                      >
+                        {label}
+                      </text>
+                    </>
+                  )}
                 </g>
               );
-            })
+            })()))
           )}
+          {selAvailable && (shownSel || selDrawingOn) && renderSelection()}
           {soloActive && renderSoloToolbar()}
         </svg>
+      </div>
+
+      {/* Tools under the fretboard (v39): layer toggles + label mode, icon buttons with tooltips */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="inline-flex items-center gap-0.5 rounded-lg bg-[#0c0e12] p-0.5 border border-zinc-800" role="group" aria-label="Layers">
+          {(
+            [
+              // v42: Root button removed — highlight the root in the Notes field instead
+              { id: 'mode', name: 'Mode', on: modeOn, toggle: onToggleMode, enabled: pentaShapeAvailable,
+                title: modeOn ? 'Hide the mode colours' : `Colour the tones the mode adds to the ${pentaShapeName}`,
+                off: pentaOffMsg,
+                icon: <span className="w-3 h-3 rounded-full" style={{ background: modeColourFill }} /> },
+              { id: 'character', name: 'Character', on: characterOn, toggle: onToggleCharacter, enabled: tensionAvailable,
+                title: characterOn ? 'Hide character notes' : 'Show character notes (the tones that give the mode its sound)',
+                off: 'Only available in the scale view',
+                icon: <span className="w-3 h-3 rounded-full border-[1.5px] border-[#c9a66b]" /> },
+              { id: 'avoid', name: 'Avoid', on: avoidOn, toggle: onToggleAvoid, enabled: tensionAvailable,
+                title: avoidOn ? 'Hide avoid notes' : 'Show avoid notes',
+                off: 'Only available in the scale view',
+                icon: <span className="w-3 h-3 rounded-full border-[1.5px] border-dashed border-[#b97c7c]" /> },
+              { id: 'penta', name: 'Penta', on: pentaOn, toggle: onTogglePenta, enabled: pentaShapeAvailable,
+                title: pentaOn ? `Hide the ${pentaShapeName} rings` : `Ring the ${pentaShapeName} notes`,
+                off: pentaOffMsg,
+                icon: <span className="w-3 h-3 rounded-full border border-zinc-400" /> },
+            ] as const
+          ).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => t.toggle?.()}
+              disabled={!t.enabled}
+              aria-pressed={t.on}
+              aria-label={t.name}
+              title={`${t.name}: ${t.enabled ? t.title : t.off}`}
+              className={`w-7 h-7 inline-flex items-center justify-center rounded-md transition ${
+                !t.enabled
+                  ? 'opacity-25 cursor-not-allowed'
+                  : t.on
+                  ? 'bg-zinc-800 shadow-sm cursor-pointer'
+                  : 'opacity-45 hover:opacity-90 cursor-pointer'
+              }`}
+            >
+              {t.icon}
+            </button>
+          ))}
+        </div>
+
+        {/* Label mode: Notes / Intervals / Shape only */}
+        <div className="inline-flex items-center gap-0.5 rounded-lg bg-[#0c0e12] p-0.5 border border-zinc-800" role="group" aria-label="Labels">
+          {(
+            [
+              { id: 'note', name: 'Notes', title: 'Notes: show note names', on: !shapeOnly && labelMode === 'note',
+                pick: () => { onChangeLabelMode('note'); onChangeShapeOnly?.(false); },
+                icon: (
+                  <svg viewBox="0 0 16 16" width={14} height={14} aria-hidden="true" fill="currentColor">
+                    <ellipse cx="6" cy="12" rx="3.4" ry="2.5" transform="rotate(-20 6 12)" />
+                    <rect x="8.4" y="2" width="1.5" height="10" rx="0.6" />
+                    <path d="M9.4 2c1.6 1.4 4 2.2 3.6 5-.6-1.6-2-2.2-3.6-2.4z" />
+                  </svg>
+                ) },
+              { id: 'degree', name: 'Intervals', title: 'Intervals: show intervals from the root', on: !shapeOnly && labelMode === 'degree',
+                pick: () => { onChangeLabelMode('degree'); onChangeShapeOnly?.(false); },
+                icon: <span className="font-mono text-[11px] font-semibold leading-none">1</span> },
+              ...(onChangeShapeOnly
+                ? [{ id: 'shape', name: 'Shape only', title: 'Shape only: plain dots, no note names or intervals', on: shapeOnly,
+                    pick: () => onChangeShapeOnly(true),
+                    icon: (
+                      <span className="inline-flex items-center gap-[2px]">
+                        <span className="w-[5px] h-[5px] rounded-full bg-current" />
+                        <span className="w-[5px] h-[5px] rounded-full bg-current" />
+                        <span className="w-[5px] h-[5px] rounded-full bg-current" />
+                      </span>
+                    ) }]
+                : []),
+            ]
+          ).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={t.pick}
+              aria-pressed={t.on}
+              aria-label={t.name}
+              title={t.title}
+              className={`min-w-7 h-7 px-1.5 inline-flex items-center justify-center rounded-md transition cursor-pointer ${
+                t.on ? 'bg-zinc-800 text-zinc-100 shadow-sm' : 'text-zinc-500 hover:text-zinc-300'
+              }`}
+            >
+              {t.icon}
+            </button>
+          ))}
+        </div>
+
+        {/* Select (v43): draw a box on the neck; click again to clear (Escape too) */}
+        <div className="inline-flex items-center rounded-lg bg-[#0c0e12] p-0.5 border border-zinc-800">
+          <button
+            type="button"
+            onClick={onSelectTool}
+            disabled={!selAvailable}
+            aria-pressed={selDrawingOn || (selAvailable && !!selection)}
+            aria-label="Select"
+            title={
+              !selAvailable
+                ? 'Select: not available with Solopath'
+                : selDrawing
+                ? 'Select: drag on the neck to draw the box (click to cancel)'
+                : selection
+                ? 'Select: clear the box (drag the box to move it)'
+                : 'Select: draw a box on the neck to focus on it'
+            }
+            className={`w-7 h-7 inline-flex items-center justify-center rounded-md transition ${
+              !selAvailable
+                ? 'text-zinc-700 cursor-not-allowed'
+                : selDrawing || selection
+                ? 'bg-zinc-800 text-zinc-100 shadow-sm cursor-pointer'
+                : 'text-zinc-500 hover:text-zinc-300 cursor-pointer'
+            }`}
+          >
+            <span className="w-3.5 h-2.5 rounded-[2px] border-[1.5px] border-dashed border-current" />
+          </button>
+        </div>
+
+        {/* Lick (v45): pick notes, then see the same constellation elsewhere (octaves, B-string shift); click again / Escape clears */}
+        {onLick && (
+          <div className="inline-flex items-center gap-1.5 rounded-lg bg-[#0c0e12] p-0.5 border border-zinc-800">
+            <button
+              type="button"
+              onClick={onLickTool}
+              disabled={!lickAvailable}
+              aria-pressed={lickOn}
+              aria-label="Lick"
+              title={
+                !lickAvailable
+                  ? `Lick: ${soloActive ? 'not available with Solopath' : lickBlocked ?? 'not available'}`
+                  : !lickOn
+                  ? 'Lick: pick notes, then see the same shape elsewhere'
+                  : lick.length < LICK_MIN_NOTES
+                  ? 'Lick: pick at least 2 notes on the neck (click again to clear)'
+                  : 'Lick: click notes to add / remove; click here to clear'
+              }
+              className={`w-7 h-7 inline-flex items-center justify-center rounded-md transition ${
+                !lickAvailable
+                  ? 'text-zinc-700 cursor-not-allowed'
+                  : lickOn
+                  ? 'bg-zinc-800 text-zinc-100 shadow-sm cursor-pointer'
+                  : 'text-zinc-500 hover:text-zinc-300 cursor-pointer'
+              }`}
+            >
+              <svg viewBox="0 0 16 16" width={14} height={14} aria-hidden="true">
+                <circle cx="3.5" cy="11.5" r="2" fill="currentColor" />
+                <circle cx="7" cy="8" r="2" fill="currentColor" />
+                <circle cx="9.5" cy="5.5" r="1.6" fill="none" stroke="currentColor" strokeWidth="1.2" />
+                <circle cx="13" cy="2.5" r="1.6" fill="none" stroke="currentColor" strokeWidth="1.2" />
+              </svg>
+            </button>
+            {lickOn && (
+              <span className="pr-1.5 text-[11px] leading-none text-zinc-500 whitespace-nowrap">
+                {lick.length < LICK_MIN_NOTES ? 'Pick 2+ notes' : `${lickMatches.length} more ${lickMatches.length === 1 ? 'place' : 'places'}`}
+              </span>
+            )}
+          </div>
+        )}
+
+        {/* Octave (v40, back from the hidden shape bar): +12 repeat of the selected shapes; needs a selected shape */}
+        {onChangeShapeOctaves && (
+          <div className="inline-flex items-center rounded-lg bg-[#0c0e12] p-0.5 border border-zinc-800">
+            <button
+              type="button"
+              onClick={() => onChangeShapeOctaves(!shapeOctaves)}
+              disabled={shapeSelection.length === 0}
+              aria-pressed={shapeOctaves && shapeSelection.length > 0}
+              aria-label="Octave"
+              title={
+                shapeSelection.length === 0
+                  ? 'Octave: select a shape to show or hide its octave up the neck'
+                  : shapeOctaves
+                  ? 'Octave: hide the octave repeat of each selected shape'
+                  : 'Octave: show the octave repeat of each selected shape'
+              }
+              className={`min-w-7 h-7 px-1 inline-flex items-center justify-center rounded-md font-mono text-[10px] font-semibold leading-none transition ${
+                shapeSelection.length === 0
+                  ? 'text-zinc-700 cursor-not-allowed'
+                  : shapeOctaves
+                  ? 'bg-zinc-800 text-zinc-100 shadow-sm cursor-pointer'
+                  : 'text-zinc-500 hover:text-zinc-300 cursor-pointer'
+              }`}
+            >
+              8va
+            </button>
+          </div>
+        )}
+
+        {toolsExtra}
       </div>
     </div>
   );
