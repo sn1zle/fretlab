@@ -1,4 +1,4 @@
-# Songbook (v47–v48)
+# Songbook (v47–v49)
 
 Route: `#/songbook`. Rough song-structure cheat sheets for gigs and rehearsals.
 Code: `src/data/songbook.ts` (pure engine), `src/pages/SongbookPage.tsx` (UI), `src/components/ChartView.tsx` (chart renderer for screen, A5 preview and print), `src/pages/songbook.css` (chart + print CSS).
@@ -33,6 +33,13 @@ Tests: `npx tsx scripts/songbookTest.ts`.
 - **Several chords in one bar:** 2–4 space-separated tokens: `| C G | Am F |`, `| C◇ G!! | Am(p) F |`, `| D/F# G | A |` (slash chords are one token), `| C - | G |` = chord + rest beat. Each chord keeps its own dynamic. Rendered as evenly spaced columns inside the one bar cell, slightly smaller for 3 and 4 chords (columns never shrink below the chord width), so the bar grid stays aligned.
 - Parser: `isEmptyBar(bar)` (no tokens or only rest tokens); rest tokens have `kind: 'rest'`. Simplify treats `| |`, `|   |` and `| - |` as the same bar; split bars compare token by token (spacing ignored, dynamics count). Transpose moves every chord in a split bar and leaves rests, `NC`, `✕` untouched.
 - **Chord chips (insert rules):** caret right after a chord inside a bar → same bar (`| C G |`); caret right after `|` or at the end of the line → new bar; caret inside an empty bar → fills it; **Shift+click** → always a new bar after the current one.
+
+## Beat hold `/` (v49)
+
+- A standalone `/` (spaces around it) inside a bar = hold the previous chord for one beat (lead-sheet slash notation): `| Bm / D C |` = Bm on 1+2, D on 3, C on 4; `| C / / G |`. Slash chords (`D/F#`, no spaces) are never affected.
+- Token `kind: 'hold'` (distinct from rest `-` = silence and stop `✕`). Rendered as a muted `/` at normal chord size in its own beat column. Transpose leaves it untouched; Simplify compares it by position (`| Bm / D C |` ≠ `| Bm D / C |` ≠ `| Bm - D C |`).
+- Toolbar **/ hold** inserts `/` with the chord-chip rules (right after a chord → same bar).
+- Since v49 all chords in a bar render at the same normal size (no shrinking for 2–4 chords). Very long chords in a 4-beat bar (e.g. `Em7 / A7sus4 /`) can push slightly past the bar line on A5.
 
 ## Dynamics
 

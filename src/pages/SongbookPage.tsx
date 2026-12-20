@@ -563,6 +563,12 @@ export function SongbookPage({ onNavigateHome }: { onNavigateHome: () => void })
                     >
                       Empty bar
                     </Btn>
+                    <Btn
+                      onClick={() => applyEdit(insertChord(song.structure, caret(), '/'))}
+                      title="Hold the previous chord for one beat (| Bm / D C |)"
+                    >
+                      / hold
+                    </Btn>
                     {[2, 4].map((n) => (
                       <Btn
                         key={n}
@@ -615,7 +621,8 @@ export function SongbookPage({ onNavigateHome }: { onNavigateHome: () => void })
                     <span>
                       ◇ ring · p soft · ↗ build · !! hard · ✕ stop — section <code className="text-zinc-400">[Refrain · hard]</code>, chord{' '}
                       <code className="text-zinc-400">C!! Am(p) G◇</code>, repeat <code className="text-zinc-400">2x</code>, empty bar{' '}
-                      <code className="text-zinc-400">| - |</code>, 2 chords in a bar <code className="text-zinc-400">| C G |</code>
+                      <code className="text-zinc-400">| - |</code>, 2 chords in a bar <code className="text-zinc-400">| C G |</code>, hold a beat{' '}
+                      <code className="text-zinc-400">| Bm / D C |</code>
                     </span>
                     {status && <span className="text-zinc-300">{status}</span>}
                   </div>

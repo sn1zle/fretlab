@@ -165,6 +165,9 @@
 .sb-bar--empty { justify-content: center; align-items: center; }
 .sb-empty-mark { color: var(--sb-faint); font-weight: 400; }
 .sb-chart--paper .sb-empty-mark { color: #666; }
+/* Beat hold "/": same size as the chords, muted */
+.sb-hold { color: var(--sb-faint); font-weight: 400; }
+.sb-chart--paper .sb-hold { color: #555; }
 .sb-rest { color: var(--sb-faint); font-weight: 400; text-align: center; }
 
 /* Several chords in one bar: evenly spaced columns inside the single bar cell */
@@ -175,9 +178,8 @@
   align-items: baseline;
 }
 .sb-bar--multi > * { min-width: 0; }
-.sb-bar--n2 { font-size: 0.92em; }
-.sb-bar--n3 { font-size: 0.82em; padding-left: 0.3em; padding-right: 0.3em; }
-.sb-bar--n4 { font-size: 0.72em; padding-left: 0.25em; padding-right: 0.25em; gap: 0 0.2em; }
+.sb-bar--n3 { padding-left: 0.3em; padding-right: 0.3em; }
+.sb-bar--n4 { padding-left: 0.25em; padding-right: 0.25em; gap: 0 0.2em; }
 
 .sb-chord { font-weight: 600; white-space: nowrap; }
 .sb-chord--hard { font-weight: 800; }

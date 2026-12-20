@@ -47,6 +47,12 @@ function renderToken(t: Token, i: number): ReactNode {
           {t.marks.map((m) => (m === 'accent' ? '!' : DYN_SYMBOL[m])).join('')}
         </span>
       );
+    case 'hold':
+      return (
+        <span key={i} className="sb-hold" title="hold previous chord">
+          /
+        </span>
+      );
     case 'rest':
       return (
         <span key={i} className="sb-rest" title="rest">

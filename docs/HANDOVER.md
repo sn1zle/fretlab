@@ -78,7 +78,7 @@ Both should print `ALL … PASSED` / `ALL BOX-NAMING CHECKS PASSED`.
 | `scripts/boxNamingTest.ts` | Box-name regression (A minor + more). |
 | `src/data/songbook.ts` | Songbook engine (v47): storage (`songsponge:songbook:v1`), keys, diatonic chords, chord/structure transposition, structure parser, `simplifyStructure`, editor helpers. See `docs/songbook.md`. |
 | `src/pages/SongbookPage.tsx` / `src/components/ChartView.tsx` / `src/pages/songbook.css` | Songbook UI, chart renderer (screen / A5 paper / print) and print CSS. |
-| `scripts/songbookTest.ts` | Songbook regression (diatonic, transpose, parser, simplify, editor helpers, storage). |
+| `scripts/songbookTest.ts` | Songbook regression (diatonic, transpose, parser, simplify, editor helpers, empty/multi-chord bars, beat hold, storage). |
 
 ### Important functions (`musicTheory.ts`)
 
@@ -345,6 +345,7 @@ Snapshots live in `/workspace/solopath-backup/vNN`. Early folders often contain 
 | v46 | Notes field states keyed by degree number 1–7 (`fretboard:noteStatesDeg`, one-time migration from `fretboard:noteStates`), `src/data/noteStates.ts` + `scripts/noteStatesTest.ts`. |
 | v47 | Toolbox home (`#/`, `#/fretboard`, `#/songbook`, hash routing for GitHub Pages) + full **Songbook**: songs in localStorage, Key/BPM, diatonic chord chips, transpose, section/chord dynamics, Simplify with undo, A5 preview/print. Docs `docs/songbook.md`, tests `scripts/songbookTest.ts`. Backup folder `/workspace/solopath-backup/v37` (named by request). |
 | v48 | Songbook: empty bars (`| |`, `| - |`; toolbar **Empty bar**) and 2–4 chords per bar (`| C G | Am F |`, per-chord dynamics, Shift+click chip = new bar). Rest tokens `kind: 'rest'`, `isEmptyBar`, `insertEmptyBar`. Backup `/workspace/solopath-backup/v38`. |
+| v49 | Songbook: standalone `/` = beat hold (`kind: 'hold'`, toolbar **/ hold**, legend), no font shrinking for multi-chord bars. Backup `/workspace/solopath-backup/v39`. |
 
 ---
 

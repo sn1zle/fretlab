@@ -296,7 +296,9 @@ export function parseChord(core: string): ChordParts | null {
 }
 
 const STOP_WORDS = new Set(['✕', '×', 'STOP', 'Stop', 'stop', 'NC', 'N.C.', 'N.C', 'n.c.']);
-const SYMBOL_TOKENS = new Set(['%', 'x', '/', '.', '..', '...']);
+const SYMBOL_TOKENS = new Set(['%', 'x', '.', '..', '...']);
+/** A standalone "/" (spaces around it) = hold the previous chord for one beat: "| Bm / D C |". */
+export const HOLD_TOKEN = '/';
 /** Rest markers: alone in a bar = empty bar (Leertakt); next to a chord = a rest beat. */
 export const REST_TOKENS = new Set(['-', '–', '—', '_']);
 
@@ -305,6 +307,7 @@ export type Token =
   | { kind: 'stop'; raw: string }
   | { kind: 'mark'; raw: string; marks: ChordMark[] }
   | { kind: 'rest'; raw: string }
+  | { kind: 'hold'; raw: string }
   | { kind: 'symbol'; raw: string }
   | { kind: 'text'; raw: string };
 
@@ -315,6 +318,7 @@ export function parseToken(raw: string): Token {
   if (parseChord(core)) return { kind: 'chord', raw, chord: core, marks };
   const only = MARK_SUFFIXES.find(([s]) => s === raw);
   if (only) return { kind: 'mark', raw, marks: [only[1]] };
+  if (raw === HOLD_TOKEN) return { kind: 'hold', raw };
   if (REST_TOKENS.has(raw)) return { kind: 'rest', raw };
   if (SYMBOL_TOKENS.has(raw)) return { kind: 'symbol', raw };
   return { kind: 'text', raw };

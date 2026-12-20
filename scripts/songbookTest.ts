@@ -328,6 +328,28 @@ console.log('=== Empty bars & multi-chord bars ===');
   eq('mark on 1st chord of split bar', toggleChordMark('| C G |', 3, 'hard').text, '| C!! G |');
 }
 
+console.log('=== Beat hold / ===');
+{
+  const toks = (line: string) => parseBarLine(line)!.bars.map((b) => b.tokens.map((x) => x.kind + ':' + x.raw).join(' '));
+  eq('hold token kind', parseToken('/').kind, 'hold');
+  eq('| Bm / D C |', toks('| Bm / D C |'), ['chord:Bm hold:/ chord:D chord:C']);
+  eq('| C / / G |', toks('| C / / G |'), ['chord:C hold:/ hold:/ chord:G']);
+  eq('slash chord stays one chord', toks('| D/F# / G |'), ['chord:D/F# hold:/ chord:G']);
+  eq('hold vs rest vs stop distinct', toks('| C / - ✕ |'), ['chord:C hold:/ rest:- stop:✕']);
+  check('bar with hold is not an empty bar', !isEmptyBar(parseBarLine('| / |')!.bars[0]));
+  eq('hold not a dynamic', [...usedDynamics(parseStructure('| Bm / D C |'))], []);
+  eq('transpose | Bm / D C |', transposeStructure('| Bm / D C |', { semis: 2, fromKey: 'D', toKey: 'E' }), '| C#m / E D |');
+  eq('transpose | D/F# / G |', transposeStructure('| D/F# / G |', { semis: 2, fromKey: 'D', toKey: 'E' }), '| E/G# / A |');
+  eq('transpose holds + dynamics', transposeStructure('| C!! / / G◇ |', { semis: -2, fromKey: 'C', toKey: 'Bb' }), '| Bb!! / / F◇ |');
+  eq('transpose chord-only line with holds', transposeStructure('C / G /', { semis: 2, fromKey: 'C', toKey: 'D' }), 'D / A /');
+  eq('simplify merges identical hold lines', simplifyStructure('[A]\n| Bm / D C |\n| Bm  /  D C |').text, '[A]\n| Bm / D C | 2x');
+  eq('simplify keeps hold position', simplifyStructure('[A]\n| Bm / D C |\n| Bm D / C |').changed, false);
+  eq('simplify hold vs rest differ', simplifyStructure('[A]\n| Bm / D C |\n| Bm - D C |').changed, false);
+  eq('serialize keeps holds', serializeStructure(parseStructure('[A]\n|Bm / D C|')), '[A]\n| Bm / D C |');
+  eq('hold button after chord -> same bar', insertChord('| Bm | A |', 4, '/').text, '| Bm / | A |');
+  check('idempotent with holds', simplifyStructure(simplifyStructure('[A]\n| C / / G |\n| C / / G |').text).changed === false);
+}
+
 console.log('=== Storage ===');
 {
   const empty = loadSongs({ getItem: () => null });
