@@ -344,6 +344,7 @@ Snapshots live in `/workspace/solopath-backup/vNN`. Early folders often contain 
 | v45 | Lick tool: pick ≥ 2 notes, same constellation elsewhere across octaves (G→B +1 shift only), rest dimmed (`fretboard:lick`, `src/data/lick.ts`, `scripts/lickTest.ts`). |
 | v46 | Notes field states keyed by degree number 1–7 (`fretboard:noteStatesDeg`, one-time migration from `fretboard:noteStates`), `src/data/noteStates.ts` + `scripts/noteStatesTest.ts`. |
 | v47 | Toolbox home (`#/`, `#/fretboard`, `#/songbook`, hash routing for GitHub Pages) + full **Songbook**: songs in localStorage, Key/BPM, diatonic chord chips, transpose, section/chord dynamics, Simplify with undo, A5 preview/print. Docs `docs/songbook.md`, tests `scripts/songbookTest.ts`. Backup folder `/workspace/solopath-backup/v37` (named by request). |
+| v48 | Songbook: empty bars (`| |`, `| - |`; toolbar **Empty bar**) and 2–4 chords per bar (`| C G | Am F |`, per-chord dynamics, Shift+click chip = new bar). Rest tokens `kind: 'rest'`, `isEmptyBar`, `insertEmptyBar`. Backup `/workspace/solopath-backup/v38`. |
 
 ---
 

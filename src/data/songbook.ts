@@ -296,12 +296,15 @@ export function parseChord(core: string): ChordParts | null {
 }
 
 const STOP_WORDS = new Set(['✕', '×', 'STOP', 'Stop', 'stop', 'NC', 'N.C.', 'N.C', 'n.c.']);
-const SYMBOL_TOKENS = new Set(['%', 'x', '-', '–', '—', '/', '.', '..', '...', '_']);
+const SYMBOL_TOKENS = new Set(['%', 'x', '/', '.', '..', '...']);
+/** Rest markers: alone in a bar = empty bar (Leertakt); next to a chord = a rest beat. */
+export const REST_TOKENS = new Set(['-', '–', '—', '_']);
 
 export type Token =
   | { kind: 'chord'; raw: string; chord: string; marks: ChordMark[] }
   | { kind: 'stop'; raw: string }
   | { kind: 'mark'; raw: string; marks: ChordMark[] }
+  | { kind: 'rest'; raw: string }
   | { kind: 'symbol'; raw: string }
   | { kind: 'text'; raw: string };
 
@@ -312,6 +315,7 @@ export function parseToken(raw: string): Token {
   if (parseChord(core)) return { kind: 'chord', raw, chord: core, marks };
   const only = MARK_SUFFIXES.find(([s]) => s === raw);
   if (only) return { kind: 'mark', raw, marks: [only[1]] };
+  if (REST_TOKENS.has(raw)) return { kind: 'rest', raw };
   if (SYMBOL_TOKENS.has(raw)) return { kind: 'symbol', raw };
   return { kind: 'text', raw };
 }
@@ -506,7 +510,8 @@ export function parseBarLine(line: string): BarLine | null {
       note = last;
     }
   }
-  const bars = middle.filter((s) => s.length > 0).map(makeBar);
+  // Blank segments between two pipes ("| Bm | | A |") are empty bars.
+  const bars = middle.map(makeBar);
   if (bars.length === 0 && !prefix && !note && repeat === 1) {
     return { kind: 'bars', prefix: '', bars: [], repeat: 1, note: '' };
   }
@@ -580,8 +585,13 @@ function repeatSuffix(n: number): string {
 
 export function serializeLine(l: BarLine | TextLine): string {
   if (l.kind === 'text') return l.text;
-  const bars = l.bars.length ? '| ' + l.bars.map((b) => b.raw).join(' | ') + ' |' : '|';
+  const bars = l.bars.length ? '|' + l.bars.map((b) => (b.raw ? ' ' + b.raw + ' ' : ' ')).join('|') + '|' : '|';
   return (l.prefix ? l.prefix + ' ' : '') + bars + repeatSuffix(l.repeat) + (l.note ? ' ' + l.note : '');
+}
+
+/** True for a bar without chords: blank ("| |") or only rest markers ("| - |"). */
+export function isEmptyBar(b: Bar): boolean {
+  return b.tokens.every((t) => t.kind === 'rest');
 }
 
 export function serializeStructure(song: ParsedSong): string {
@@ -608,7 +618,7 @@ export function serializeStructure(song: ParsedSong): string {
 
 function lineKey(l: BarLine | TextLine): string {
   if (l.kind === 'text') return 'T:' + l.text;
-  return 'L:' + l.prefix + '|' + l.bars.map((b) => b.raw).join('|') + '|' + l.note;
+  return 'L:' + l.prefix + '|' + l.bars.map((b) => (isEmptyBar(b) ? '∅' : b.raw)).join('|') + '|' + l.note;
 }
 
 function fullKey(it: Item): string {
@@ -800,43 +810,68 @@ export function insertSection(text: string, caret: number, name: string): EditRe
   return { text: result, caret: lead.length + ins.length };
 }
 
-/** Insert a chord at the caret: appends "Chord |" to a bar line, or starts "| Chord |". */
-export function insertChord(text: string, caret: number, chord: string): EditResult {
+/**
+ * Insert a chord at the caret.
+ * mode 'auto' (chord chips):
+ *  - empty line → "| C |"; on a [Section] line or a line with a repeat/note → new bar line below
+ *  - end of a bar line / caret right after "|" → new bar ("| C |" + " G |")
+ *  - caret inside an empty bar ("| | ") → fills that bar
+ *  - caret right after a chord inside a bar → same bar, space-separated ("| C G |")
+ * mode 'bar' (Shift+click, Empty bar button): always a new bar after the current one.
+ */
+export function insertChord(text: string, caret: number, chord: string, mode: 'auto' | 'bar' = 'auto'): EditResult {
   const { start, end, line } = lineBounds(text, caret);
   const col = caret - start;
   const trimmed = line.trimEnd();
-  if (!line.trim()) {
-    const ins = '| ' + chord + ' |';
-    return { text: text.slice(0, start) + ins + text.slice(end), caret: start + ins.length };
-  }
-  if (HEADER_RE.test(line)) {
+  const newLine = (): EditResult => {
     const ins = '\n| ' + chord + ' |';
     return { text: text.slice(0, end) + ins + text.slice(end), caret: end + ins.length };
+  };
+  const withLine = (nl: string, c: number): EditResult => ({ text: text.slice(0, start) + nl + text.slice(end), caret: start + c });
+  if (!line.trim()) return withLine('| ' + chord + ' |', ('| ' + chord + ' |').length);
+  if (HEADER_RE.test(line) || !line.includes('|')) return newLine();
+  const pl = parseBarLine(line);
+  const hasTrail = !!pl && (pl.repeat > 1 || !!pl.note);
+  if (col >= trimmed.length) {
+    if (hasTrail) return newLine();
+    const ins = trimmed.endsWith('|') ? ' ' + chord + ' |' : mode === 'bar' ? ' | ' + chord + ' |' : ' ' + chord + ' |';
+    return withLine(trimmed + ins, trimmed.length + ins.length);
   }
-  if (line.includes('|')) {
-    const atEnd = col >= trimmed.length;
-    if (atEnd) {
-      const pl = parseBarLine(line);
-      const hasTrail = pl && (pl.repeat > 1 || pl.note);
-      if (!hasTrail) {
-        const base = trimmed;
-        const ins = base.endsWith('|') ? ' ' + chord + ' |' : (base.endsWith(' ') ? '' : ' ') + chord + ' |';
-        const nt = text.slice(0, start) + base + ins + text.slice(end);
-        return { text: nt, caret: start + base.length + ins.length };
+  let l = col;
+  while (l > 0 && line[l - 1] === ' ') l--;
+  let r = col;
+  while (r < line.length && line[r] === ' ') r++;
+  const leftCh = line[l - 1] ?? '';
+  const rightCh = line[r] ?? '';
+  if (leftCh === '|' && rightCh === '|') {
+    // inside an empty bar → fill it
+    const nl = line.slice(0, l) + ' ' + chord + ' ' + line.slice(r);
+    return withLine(nl, l + 1 + chord.length);
+  }
+  if (leftCh === '|' || mode === 'bar') {
+    let p = l;
+    if (leftCh !== '|') {
+      const np = line.indexOf('|', col);
+      if (np === -1) {
+        if (hasTrail) return newLine();
+        const ins = ' | ' + chord + ' |';
+        return withLine(trimmed + ins, trimmed.length + ins.length);
       }
-      const ins = '\n| ' + chord + ' |';
-      return { text: text.slice(0, end) + ins + text.slice(end), caret: end + ins.length };
+      p = np + 1;
     }
-    // inside the line: if the caret sits right after a bar line, start a new bar
-    const leftCh = line[col - 1] ?? '';
-    const rightCh = line[col] ?? '';
-    const pre = leftCh && leftCh !== ' ' ? ' ' : '';
-    const post = rightCh === '|' ? ' ' : rightCh && rightCh !== ' ' ? ' ' : '';
-    const ins = pre + chord + post;
-    return { text: text.slice(0, caret) + ins + text.slice(caret), caret: caret + ins.length };
+    const ins = ' ' + chord + ' |';
+    return withLine(line.slice(0, p) + ins + line.slice(p), p + ins.length);
   }
-  const ins = '\n| ' + chord + ' |';
-  return { text: text.slice(0, end) + ins + text.slice(end), caret: end + ins.length };
+  // same bar, next to the chord on the left
+  const post = line[col] && line[col] !== ' ' ? ' ' : '';
+  const pre = line[col - 1] && line[col - 1] !== ' ' ? ' ' : '';
+  const ins = pre + chord + post;
+  return { text: text.slice(0, caret) + ins + text.slice(caret), caret: caret + pre.length + chord.length };
+}
+
+/** Insert an empty bar ("| - |") after the current bar (or as a new bar line). */
+export function insertEmptyBar(text: string, caret: number): EditResult {
+  return insertChord(text, caret, '-', 'bar');
 }
 
 /** Toggle a section dynamic on the header at or above the caret. */

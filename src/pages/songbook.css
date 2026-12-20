@@ -161,6 +161,24 @@
   margin: 0 0 var(--sb-line-gap);
 }
 
+/* Empty bar (Leertakt): counted bar with a muted centered dash, distinct from the bold ✕ stop */
+.sb-bar--empty { justify-content: center; align-items: center; }
+.sb-empty-mark { color: var(--sb-faint); font-weight: 400; }
+.sb-chart--paper .sb-empty-mark { color: #666; }
+.sb-rest { color: var(--sb-faint); font-weight: 400; text-align: center; }
+
+/* Several chords in one bar: evenly spaced columns inside the single bar cell */
+.sb-bar--multi {
+  display: grid;
+  grid-template-columns: repeat(var(--sb-n, 2), minmax(min-content, 1fr));
+  gap: 0 0.3em;
+  align-items: baseline;
+}
+.sb-bar--multi > * { min-width: 0; }
+.sb-bar--n2 { font-size: 0.92em; }
+.sb-bar--n3 { font-size: 0.82em; padding-left: 0.3em; padding-right: 0.3em; }
+.sb-bar--n4 { font-size: 0.72em; padding-left: 0.25em; padding-right: 0.25em; gap: 0 0.2em; }
+
 .sb-chord { font-weight: 600; white-space: nowrap; }
 .sb-chord--hard { font-weight: 800; }
 .sb-chord--soft { font-style: italic; font-weight: 400; color: var(--sb-dim); }

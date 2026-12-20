@@ -1,4 +1,4 @@
-# Songbook (v47)
+# Songbook (v47–v48)
 
 Route: `#/songbook`. Rough song-structure cheat sheets for gigs and rehearsals.
 Code: `src/data/songbook.ts` (pure engine), `src/pages/SongbookPage.tsx` (UI), `src/components/ChartView.tsx` (chart renderer for screen, A5 preview and print), `src/pages/songbook.css` (chart + print CSS).
@@ -27,6 +27,13 @@ Tests: `npx tsx scripts/songbookTest.ts`.
 - Any other line = note (rendered small italic). Lines made only of chords (no bars) are transposed too.
 - Non-chords kept as-is: `%` `x` `-` `/`, stop words `✕` `STOP` `NC` `N.C.`.
 
+## Empty bars & several chords per bar (v48)
+
+- **Empty bar (Leertakt):** blank pipes `| |` / `|   |` or a rest marker alone in a bar (`-`, `–`, `_`): `| Bm | | A | E |`, `| Bm | - | A | E |`. It still counts as a bar in the grid and renders as a muted centered `–` (screen + A5), clearly different from the bold `✕` stop. Toolbar **Empty bar** inserts `-` as a new bar after the current bar (or `| - |` on an empty line / below a header / below a line with a repeat).
+- **Several chords in one bar:** 2–4 space-separated tokens: `| C G | Am F |`, `| C◇ G!! | Am(p) F |`, `| D/F# G | A |` (slash chords are one token), `| C - | G |` = chord + rest beat. Each chord keeps its own dynamic. Rendered as evenly spaced columns inside the one bar cell, slightly smaller for 3 and 4 chords (columns never shrink below the chord width), so the bar grid stays aligned.
+- Parser: `isEmptyBar(bar)` (no tokens or only rest tokens); rest tokens have `kind: 'rest'`. Simplify treats `| |`, `|   |` and `| - |` as the same bar; split bars compare token by token (spacing ignored, dynamics count). Transpose moves every chord in a split bar and leaves rests, `NC`, `✕` untouched.
+- **Chord chips (insert rules):** caret right after a chord inside a bar → same bar (`| C G |`); caret right after `|` or at the end of the line → new bar; caret inside an empty bar → fills it; **Shift+click** → always a new bar after the current one.
+
 ## Dynamics
 
 | Meaning | Section (inside `[...]`) | Chord (suffix) | Rendered |
@@ -50,7 +57,7 @@ Toolbar: "Section" buttons toggle the dynamic on the section header at/above the
 
 ## Diatonic chords
 
-Major: I ii iii IV V vi vii°. Minor (natural): i ii° III iv v VI VII. One letter per degree (F# major → E#°). Clicking a chip inserts the chord at the cursor (appends `Chord |` at the end of a bar line, starts `| Chord |` on an empty line, new line below a header or a line with a repeat).
+Major: I ii iii IV V vi vii°. Minor (natural): i ii° III iv v VI VII. One letter per degree (F# major → E#°). Clicking a chip inserts the chord at the cursor (see the insert rules above; empty line → `| Chord |`, header or repeated line → new bar line below).
 
 ## Simplify (`simplifyStructure`)
 

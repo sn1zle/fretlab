@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import {
   DYN_SYMBOL,
   DYN_ORDER,
+  isEmptyBar,
   maxBarsInSection,
   usedDynamics,
   type BarLine,
@@ -46,6 +47,12 @@ function renderToken(t: Token, i: number): ReactNode {
           {t.marks.map((m) => (m === 'accent' ? '!' : DYN_SYMBOL[m])).join('')}
         </span>
       );
+    case 'rest':
+      return (
+        <span key={i} className="sb-rest" title="rest">
+          –
+        </span>
+      );
     case 'symbol':
       return (
         <span key={i} className="sb-sym">
@@ -68,11 +75,27 @@ function Line({ line, inBlock }: { line: BarLine | TextLine; inBlock?: boolean }
     <>
       {line.bars.length > 0 && (
         <div className="sb-line">
-          {line.bars.map((b, i) => (
-            <div key={i} className={'sb-bar' + (i === line.bars.length - 1 ? ' sb-bar--last' : '')}>
-              {b.tokens.map(renderToken)}
-            </div>
-          ))}
+          {line.bars.map((b, i) => {
+            const last = i === line.bars.length - 1 ? ' sb-bar--last' : '';
+            if (isEmptyBar(b)) {
+              return (
+                <div key={i} className={'sb-bar sb-bar--empty' + last} title="empty bar">
+                  <span className="sb-empty-mark">–</span>
+                </div>
+              );
+            }
+            const n = b.tokens.length;
+            const multi = n > 1 ? ' sb-bar--multi sb-bar--n' + Math.min(n, 4) : '';
+            return (
+              <div
+                key={i}
+                className={'sb-bar' + multi + last}
+                style={n > 1 ? { ['--sb-n' as string]: String(n) } : undefined}
+              >
+                {b.tokens.map(renderToken)}
+              </div>
+            );
+          })}
           <div className="sb-line-rep" style={{ gridColumn: '-2 / -1' }}>
             {line.repeat > 1 && !inBlock ? line.repeat + 'x' : ''}
           </div>

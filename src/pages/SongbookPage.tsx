@@ -23,6 +23,7 @@ import {
   DYN_ORDER,
   DYN_SYMBOL,
   insertChord,
+  insertEmptyBar,
   insertSection,
   isSongKey,
   loadSongs,
@@ -509,9 +510,9 @@ export function SongbookPage({ onNavigateHome }: { onNavigateHome: () => void })
                         <button
                           key={c.roman}
                           type="button"
-                          title={'Insert ' + c.name}
+                          title={'Insert ' + c.name + ' (after a chord: same bar · after | or at line end: new bar · Shift+click: always new bar)'}
                           onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => applyEdit(insertChord(song.structure, caret(), c.name))}
+                          onClick={(e) => applyEdit(insertChord(song.structure, caret(), c.name, e.shiftKey ? 'bar' : 'auto'))}
                           className="inline-flex items-baseline gap-1.5 h-7 px-2 rounded-md bg-[#0c0e12] border border-zinc-800 hover:border-zinc-600 transition"
                         >
                           <span className="text-[10px] text-zinc-500 font-medium">{c.roman}</span>
@@ -556,6 +557,12 @@ export function SongbookPage({ onNavigateHome }: { onNavigateHome: () => void })
                       </Btn>
                     ))}
                     <Sep />
+                    <Btn
+                      onClick={() => applyEdit(insertEmptyBar(song.structure, caret()))}
+                      title="Insert an empty bar (| - |) after the current bar"
+                    >
+                      Empty bar
+                    </Btn>
                     {[2, 4].map((n) => (
                       <Btn
                         key={n}
@@ -607,7 +614,8 @@ export function SongbookPage({ onNavigateHome }: { onNavigateHome: () => void })
                   <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[11px] text-zinc-500">
                     <span>
                       ◇ ring · p soft · ↗ build · !! hard · ✕ stop — section <code className="text-zinc-400">[Refrain · hard]</code>, chord{' '}
-                      <code className="text-zinc-400">C!! Am(p) G◇</code>, repeat <code className="text-zinc-400">2x</code>
+                      <code className="text-zinc-400">C!! Am(p) G◇</code>, repeat <code className="text-zinc-400">2x</code>, empty bar{' '}
+                      <code className="text-zinc-400">| - |</code>, 2 chords in a bar <code className="text-zinc-400">| C G |</code>
                     </span>
                     {status && <span className="text-zinc-300">{status}</span>}
                   </div>

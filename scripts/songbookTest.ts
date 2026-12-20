@@ -15,6 +15,8 @@ import {
   serializeStructure,
   insertChord,
   insertSection,
+  insertEmptyBar,
+  isEmptyBar,
   setSectionDynamic,
   toggleChordMark,
   setLineRepeat,
@@ -262,6 +264,68 @@ console.log('=== Editor helpers ===');
   rp = setLineRepeat('[Refrain]\n| C |', 3, 2);
   eq('section repeat set', rp?.text, '[Refrain] 2x\n| C |');
   eq('text line -> null', setLineRepeat('hello', 2, 2), null);
+}
+
+console.log('=== Empty bars & multi-chord bars ===');
+{
+  const kinds = (line: string) => parseBarLine(line)!.bars.map((b) => (isEmptyBar(b) ? '∅' : b.tokens.map((x) => x.kind).join('+')));
+  eq('blank bar between pipes', kinds('| Bm | | A | E |'), ['chord', '∅', 'chord', 'chord']);
+  eq('wide blank bar', kinds('| Bm |    | A |'), ['chord', '∅', 'chord']);
+  eq('only blank bar', kinds('|   |'), ['∅']);
+  eq('rest - = empty bar', kinds('| Bm | - | A | E |'), ['chord', '∅', 'chord', 'chord']);
+  eq('rest – and _ = empty bar', kinds('| – | _ |'), ['∅', '∅']);
+  eq('chord + rest beat in one bar', kinds('| C - | G |'), ['chord+rest', 'chord']);
+  eq('rest token kind', parseToken('-').kind, 'rest');
+  eq('empty bar keeps repeat', parseBarLine('| Bm | | 2x')!.repeat, 2);
+  eq('two chords per bar', kinds('| C G | Am F |'), ['chord+chord', 'chord+chord']);
+  eq('three and four chords per bar', kinds('| C G Am | F G Am C |'), ['chord+chord+chord', 'chord+chord+chord+chord']);
+  const slash = parseBarLine('| D/F# G | A |')!.bars[0].tokens;
+  eq('slash chord not split', slash.map((x) => (x.kind === 'chord' ? x.chord : x.raw)), ['D/F#', 'G']);
+  const dyn = parseBarLine('| C◇ G!! | Am(p) F |')!.bars.map((b) => b.tokens.map((x) => (x.kind === 'chord' ? x.marks : [])));
+  eq('individual dynamics per chord', dyn, [[['ring'], ['hard']], [['soft'], []]]);
+  eq('serialize empty bar', serializeStructure(parseStructure('[A]\n| Bm | | A | E |')), '[A]\n| Bm | | A | E |');
+  eq('serialize normalizes spacing', serializeStructure(parseStructure('[A]\n|Bm||A|   |')), '[A]\n| Bm | | A | |');
+  eq('serialize split bar', serializeStructure(parseStructure('[A]\n|C   G|Am F|')), '[A]\n| C G | Am F |');
+  eq('rest not a dynamic', [...usedDynamics(parseStructure('| C - | - | |'))], []);
+
+  const ctx = { semis: 2, fromKey: 'C', toKey: 'D' };
+  eq('transpose keeps empty bars', transposeStructure('| Bm | | A | - |\n| – | _ |', { semis: 2, fromKey: 'D', toKey: 'E' }), '| C#m | | B | - |\n| – | _ |');
+  eq('transpose split bars', transposeStructure('| C G | Am F |', ctx), '| D A | Bm G |');
+  eq('transpose split bars w/ dynamics', transposeStructure('| C◇ G!! | Am(p) F✕ |', ctx), '| D◇ A!! | Bm(p) G✕ |');
+  eq('transpose 4 chords in a bar', transposeStructure('| C G Am F |', ctx), '| D A Bm G |');
+  eq('transpose slash + non-chords', transposeStructure('| D/F# G | NC | C - | ✕ |', { semis: 2, fromKey: 'D', toKey: 'E' }), '| E/G# A | NC | D - | ✕ |');
+  eq('transpose split bar to flats', transposeStructure('| G D/F# | Em |', { semis: -2, fromKey: 'G', toKey: 'F' }), '| F C/E | Dm |');
+
+  eq('simplify: | | and |   | match', simplifyStructure('[A]\n| Bm | | A |\n| Bm |   | A |').text, '[A]\n| Bm | | A | 2x');
+  eq('simplify: | | and | - | match', simplifyStructure('[A]\n| Bm | | A |\n| Bm | - | A |').text, '[A]\n| Bm | | A | 2x');
+  eq('simplify: split bars, spacing ignored', simplifyStructure('[A]\n| C G | Am F |\n| C  G | Am   F |').text, '[A]\n| C G | Am F | 2x');
+  eq('simplify: different split not merged', simplifyStructure('[A]\n| C G | Am |\n| C | G Am |').changed, false);
+  eq('simplify: split dynamics differ', simplifyStructure('[A]\n| C◇ G | Am |\n| C G | Am |').changed, false);
+  eq('simplify: empty bar vs chord not merged', simplifyStructure('[A]\n| C | |\n| C | C |').changed, false);
+  const sb = simplifyStructure('[A]\n| C G | Am |\n| F | |\n| C G | Am |\n| F | |');
+  eq('simplify: block with split + empty bars -> section 2x', sb.text, '[A] 2x\n| C G | Am |\n| F | |');
+  check('simplify idempotent (split/empty)', simplifyStructure(sb.text).changed === false);
+
+  let r = insertChord('| C | G |', 3, 'D');
+  eq('chip after chord -> same bar', [r.text, r.caret], ['| C D | G |', 5]);
+  r = insertChord(r.text, r.caret, 'Em');
+  eq('third chord same bar', r.text, '| C D Em | G |');
+  r = insertChord('| C | G |', 5, 'D');
+  eq('chip right after | -> new bar', [r.text, r.caret], ['| C | D | G |', 9]);
+  eq('chip before next chord (after "| ") -> new bar', insertChord('| C | G |', 6, 'D').text, '| C | D | G |');
+  eq('chip at line end -> new bar', insertChord('| C | G |', 9, 'D').text, '| C | G | D |');
+  r = insertChord('| C |  | G |', 6, 'D');
+  eq('chip in empty bar -> fills it', [r.text, r.caret], ['| C | D | G |', 7]);
+  eq('shift: always new bar', insertChord('| C | G |', 3, 'D', 'bar').text, '| C | D | G |');
+  eq('chip after chord in unclosed line -> same bar', insertChord('| C', 3, 'G').text, '| C G |');
+  eq('shift at end of unclosed line -> new bar', insertChord('| C', 3, 'G', 'bar').text, '| C | G |');
+  eq('empty bar at line end', insertEmptyBar('| C | G |', 9).text, '| C | G | - |');
+  eq('empty bar after current bar', insertEmptyBar('| C | G |', 3).text, '| C | - | G |');
+  eq('empty bar on empty line', insertEmptyBar('', 0).text, '| - |');
+  eq('empty bar on header', insertEmptyBar('[A]', 3).text, '[A]\n| - |');
+  eq('empty bar on repeated line -> new line', insertEmptyBar('| C | 2x', 8).text, '| C | 2x\n| - |');
+  eq('mark on 2nd chord of split bar', toggleChordMark('| C G |', 5, 'ring').text, '| C G◇ |');
+  eq('mark on 1st chord of split bar', toggleChordMark('| C G |', 3, 'hard').text, '| C!! G |');
 }
 
 console.log('=== Storage ===');
