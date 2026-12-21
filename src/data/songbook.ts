@@ -111,14 +111,17 @@ const LETTER_CHROMA = [0, 2, 4, 5, 7, 9, 11];
 const SHARP_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const FLAT_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 
-/** Common key names (v52: C# instead of Db, D#m instead of Ebm). */
-export const MAJOR_KEYS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'] as const;
-export const MINOR_KEYS = ['Cm', 'C#m', 'Dm', 'D#m', 'Em', 'Fm', 'F#m', 'Gm', 'G#m', 'Am', 'Bbm', 'Bm'] as const;
+/**
+ * Standard guitarist keys (v53, international B/Bb, never H):
+ * Db over C# (5 flats vs 7 sharps), F# over Gb (IV = B, not Cb), Ebm over D#m (leading tone D, no C##).
+ */
+export const MAJOR_KEYS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'] as const;
+export const MINOR_KEYS = ['Cm', 'C#m', 'Dm', 'Ebm', 'Em', 'Fm', 'F#m', 'Gm', 'G#m', 'Am', 'Bbm', 'Bm'] as const;
 
-/** Uncommon / older spellings mapped to the common key (saved songs with key 'Db' keep working). */
+/** Enharmonic spellings mapped to the standard key (saved v52 songs with key 'C#' / 'D#m' keep working). */
 const KEY_ALIASES: Record<string, string> = {
-  Db: 'C#', Gb: 'F#', Cb: 'B', 'D#': 'Eb', 'G#': 'Ab', 'A#': 'Bb',
-  Ebm: 'D#m', Dbm: 'C#m', Gbm: 'F#m', Abm: 'G#m', 'A#m': 'Bbm', Cbm: 'Bm',
+  'C#': 'Db', Gb: 'F#', Cb: 'B', 'D#': 'Eb', 'G#': 'Ab', 'A#': 'Bb',
+  'D#m': 'Ebm', Dbm: 'C#m', Gbm: 'F#m', Abm: 'G#m', 'A#m': 'Bbm', Cbm: 'Bm',
 };
 
 /** Map a key name to one of MAJOR_KEYS / MINOR_KEYS ('' when unknown). */
@@ -225,7 +228,7 @@ export function diatonicChords(key: string): DiatonicChord[] {
   const notes = scaleNotes(key);
   const romans = info.minor ? MINOR_ROMANS : MAJOR_ROMANS;
   const quals = info.minor ? MINOR_QUALS : MAJOR_QUALS;
-  // Readable for guitarists: E#/B#/Cb/Fb roots are written F/C/B/E (C# major: Fm, C°).
+  // Gig-friendly: E#/B#/Cb/Fb roots are written F/C/B/E (F# major: F°, Ebm: B).
   return notes.map((n, i) => ({ roman: romans[i], name: readableNote(n) + quals[i] }));
 }
 
@@ -354,30 +357,60 @@ export interface TransposeCtx {
   toKey?: string;
 }
 
-function transposeNote(name: string, ctx: TransposeCtx): string {
+/** Minor keys that lean sharp for the chromatic #iv/bv slot (Am: dim -> D#, else Eb). */
+const SHARP_MINORS = new Set(['Em', 'Bm', 'F#m', 'C#m', 'G#m']);
+const DIM_RE = /dim|°|ø|m7b5|m7♭5|^o/;
+
+/**
+ * Chromatic slots per target key: semitone offset from the tonic -> [scale degree index, accidental shift].
+ * Major: bII, bIII, #IV, bVI, bVII (dim on +1/+8: #I°, #V°).
+ * Minor: bII (Neapolitan), III# (V/iv), #iv/bv (key bias), Dorian VI#, leading tone VII#.
+ */
+const MAJOR_SLOTS: Record<number, [number, number]> = { 1: [1, -1], 3: [2, -1], 6: [3, 1], 8: [5, -1], 10: [6, -1] };
+const MAJOR_DIM_SLOTS: Record<number, [number, number]> = { 1: [0, 1], 8: [4, 1] };
+const MINOR_SLOTS: Record<number, [number, number]> = { 1: [1, -1], 4: [2, 1], 9: [5, 1], 11: [6, 1] };
+
+/** Gig-friendly cleanup: no E#/B#/Cb/Fb, no double accidentals. */
+function cleanNote(n: string, key: string): string {
+  if (READABLE[n]) return READABLE[n];
+  const p = parseNote(n);
+  if (!p || Math.abs(p.acc) < 2) return n;
+  const c = chromaOf(p);
+  const natural = LETTER_CHROMA.indexOf(c);
+  if (natural >= 0) return LETTERS[natural];
+  return keyPrefersFlats(key) ? FLAT_NAMES[c] : SHARP_NAMES[c];
+}
+
+/** Spell a pitch class (0-11) inside a song key using the 12-slot context table. */
+export function spellInKey(target: number, key: string, quality = ''): string {
+  const info = parseKey(key);
+  if (!info) return SHARP_NAMES[target];
+  const k = normalizeKey(key);
+  const scale = scaleNotes(k);
+  const off = (target - noteChroma(info.tonic)! + 12) % 12;
+  const steps = info.minor ? MINOR_STEPS : MAJOR_STEPS;
+  const deg = steps.indexOf(off);
+  if (deg >= 0) return cleanNote(scale[deg], k);
+  const dim = DIM_RE.test(quality);
+  let slot: [number, number] | undefined;
+  if (info.minor) {
+    if (off === 6) {
+      const sharp = SHARP_MINORS.has(k) || (k === 'Am' && dim);
+      slot = sharp ? [3, 1] : [4, -1];
+    } else slot = MINOR_SLOTS[off];
+  } else {
+    slot = (dim && MAJOR_DIM_SLOTS[off]) || MAJOR_SLOTS[off];
+  }
+  if (!slot) return keyPrefersFlats(k) ? FLAT_NAMES[target] : SHARP_NAMES[target];
+  const base = parseNote(scale[slot[0]])!;
+  return cleanNote(noteName({ letter: base.letter, acc: base.acc + slot[1] }), k);
+}
+
+function transposeNote(name: string, ctx: TransposeCtx, quality = ''): string {
   const p = parseNote(name);
   if (!p) return name;
   const target = (((chromaOf(p) + ctx.semis) % 12) + 12) % 12;
-  const from = ctx.fromKey ? parseKey(ctx.fromKey) : null;
-  const to = ctx.toKey ? parseKey(ctx.toKey) : null;
-  if (from && to) {
-    // Notes that belong to the target key use its (readable) scale spelling.
-    const diatonic = scaleNotes(ctx.toKey!).map(readableNote).find((n) => noteChroma(n) === target);
-    if (diatonic) return diatonic;
-    // Interval-based spelling: keep the letter distance between key tonics.
-    const shift = (parseNote(to.tonic)!.letter - parseNote(from.tonic)!.letter + 7) % 7;
-    const letter = (p.letter + shift) % 7;
-    let acc = target - LETTER_CHROMA[letter];
-    if (acc > 6) acc -= 12;
-    if (acc < -6) acc += 12;
-    const spelled = noteName({ letter, acc });
-    const odd = ['Cb', 'Fb', 'E#', 'B#'].includes(spelled);
-    if (Math.abs(acc) <= 1 && !odd) return spelled;
-    return keyPrefersFlats(ctx.toKey!) ? FLAT_NAMES[target] : SHARP_NAMES[target];
-  }
-  if (ctx.toKey && isSongKey(ctx.toKey)) {
-    return keyPrefersFlats(ctx.toKey) ? FLAT_NAMES[target] : SHARP_NAMES[target];
-  }
+  if (ctx.toKey && isSongKey(normalizeKey(ctx.toKey))) return spellInKey(target, ctx.toKey, quality);
   // No key: keep the chord's own accidental style; naturals follow the direction.
   const flats = p.acc < 0 || (p.acc === 0 && ctx.semis < 0);
   return flats ? FLAT_NAMES[target] : SHARP_NAMES[target];
@@ -388,7 +421,7 @@ export function transposeToken(raw: string, ctx: TransposeCtx): string {
   const { core, suffix } = splitMarks(raw);
   const c = parseChord(core);
   if (!c || STOP_WORDS.has(core)) return raw;
-  const root = transposeNote(c.root, ctx);
+  const root = transposeNote(c.root, ctx, c.quality);
   const bass = c.bass ? '/' + transposeNote(c.bass, ctx) : '';
   return root + c.quality + bass + suffix;
 }
@@ -414,7 +447,8 @@ export function transposeStructure(text: string, ctx: TransposeCtx): string {
     .join('\n');
 }
 
-export function transposeSong(song: Pick<Song, 'key' | 'structure'>, semis: number): { key: string; structure: string } {
+export function transposeSong(input: Pick<Song, 'key' | 'structure'>, semis: number): { key: string; structure: string } {
+  const song = { key: normalizeKey(input.key) || input.key, structure: input.structure };
   const s = ((semis % 12) + 12) % 12 === 0 ? 0 : semis;
   if (s === 0) return { key: song.key, structure: song.structure };
   if (isSongKey(song.key)) {
@@ -424,7 +458,9 @@ export function transposeSong(song: Pick<Song, 'key' | 'structure'>, semis: numb
   return { key: song.key, structure: transposeStructure(song.structure, { semis: s }) };
 }
 
-export function transposeSongToKey(song: Pick<Song, 'key' | 'structure'>, toKey: string): { key: string; structure: string } {
+export function transposeSongToKey(input: Pick<Song, 'key' | 'structure'>, rawTo: string): { key: string; structure: string } {
+  const song = { key: normalizeKey(input.key) || input.key, structure: input.structure };
+  const toKey = normalizeKey(rawTo) || rawTo;
   if (!isSongKey(song.key) || !isSongKey(toKey)) return { key: toKey, structure: song.structure };
   const semis = semitonesBetween(song.key, toKey);
   return { key: toKey, structure: transposeStructure(song.structure, { semis, fromKey: song.key, toKey }) };

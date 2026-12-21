@@ -52,9 +52,10 @@ eq('Bm minor', chords('Bm'), 'i Bm, ii° C#°, III D, iv Em, v F#m, VI G, VII A'
 eq('C major', chords('C'), 'I C, ii Dm, iii Em, IV F, V G, vi Am, vii° B°');
 eq('F major (flat)', chords('F'), 'I F, ii Gm, iii Am, IV Bb, V C, vi Dm, vii° E°');
 eq('Eb major', chords('Eb'), 'I Eb, ii Fm, iii Gm, IV Ab, V Bb, vi Cm, vii° D°');
-eq('C# major (readable Fm / C°)', chords('C#'), 'I C#, ii D#m, iii Fm, IV F#, V G#, vi A#m, vii° C°');
-eq('legacy Db key -> C# chords', chords('Db'), chords('C#'));
-eq('D#m minor', chords('D#m'), 'i D#m, ii° F°, III F#, iv G#m, v A#m, VI B, VII C#');
+eq('Db major', chords('Db'), 'I Db, ii Ebm, iii Fm, IV Gb, V Ab, vi Bbm, vii° C°');
+eq('legacy C# key -> Db chords', chords('C#'), chords('Db'));
+eq('Ebm minor (Cb -> B)', chords('Ebm'), 'i Ebm, ii° F°, III Gb, iv Abm, v Bbm, VI B, VII Db');
+eq('C#m minor', chords('C#m'), 'i C#m, ii° D#°, III E, iv F#m, v G#m, VI A, VII B');
 eq('F# major (readable F°)', chords('F#'), 'I F#, ii G#m, iii A#m, IV B, V C#, vi D#m, vii° F°');
 eq('Am', chords('Am'), 'i Am, ii° B°, III C, iv Dm, v Em, VI F, VII G');
 eq('Cm (flats)', chords('Cm'), 'i Cm, ii° D°, III Eb, iv Fm, v Gm, VI Ab, VII Bb');
@@ -63,7 +64,7 @@ eq('G#m', chords('G#m'), 'i G#m, ii° A#°, III B, iv C#m, v D#m, VI E, VII F#')
 eq('Bbm', chords('Bbm'), 'i Bbm, ii° C°, III Db, iv Ebm, v Fm, VI Gb, VII Ab');
 eq('no key -> empty', diatonicChords(''), []);
 eq('scale E', scaleNotes('E').join(' '), 'E F# G# A B C# D#');
-check('all 24 keys give 7 chords with 7 distinct letters', ['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B','Cm','C#m','Dm','D#m','Em','Fm','F#m','Gm','G#m','Am','Bbm','Bm']
+check('all 24 keys give 7 chords with 7 distinct letters', ['C','Db','D','Eb','E','F','F#','G','Ab','A','Bb','B','Cm','C#m','Dm','Ebm','Em','Fm','F#m','Gm','G#m','Am','Bbm','Bm']
   .every((k) => new Set(scaleNotes(k).map((n) => n[0])).size === 7 && diatonicChords(k).length === 7));
 
 console.log('=== Key transposition ===');
@@ -87,7 +88,7 @@ eq('Csus4 +5 C->F', transposeChord('Csus4', 5, 'C', 'F'), 'Fsus4');
 eq('Gsus2 G->Ab', transposeChord('Gsus2', 1, 'G', 'Ab'), 'Absus2');
 eq('Cadd9 C->D', transposeChord('Cadd9', 2, 'C', 'D'), 'Dadd9');
 eq('Eaug E->F', transposeChord('Eaug', 1, 'E', 'F'), 'Faug');
-eq('C+ C->C#', transposeChord('C+', 1, 'C', 'C#'), 'C#+');
+eq('C+ C->Db', transposeChord('C+', 1, 'C', 'Db'), 'Db+');
 eq('E5 E->F#', transposeChord('E5', 2, 'E', 'F#'), 'F#5');
 eq('A6 A->Bb', transposeChord('A6', 1, 'A', 'Bb'), 'Bb6');
 eq('D9 D->Eb', transposeChord('D9', 1, 'D', 'Eb'), 'Eb9');
@@ -98,11 +99,11 @@ eq('Bbm7 F->G', transposeChord('Bbm7', 2, 'F', 'G'), 'Cm7');
 eq('bVII C in D -> D in E (interval spelling)', transposeChord('C', 2, 'D', 'E'), 'D');
 eq('Bb in C -> Db (C->Eb)', transposeChord('Bb', 3, 'C', 'Eb'), 'Db');
 eq('E in C -> G# in E (sharps)', transposeChord('E', 4, 'C', 'E'), 'G#');
-eq('Bb in C -> B in C#', transposeChord('Bb', 1, 'C', 'C#'), 'B');
-eq('Ab in Cm -> B in D#m', transposeChord('Ab', 3, 'Cm', 'D#m'), 'B');
-eq('Em in C -> Fm in C# (no E#m)', transposeChord('Em', 1, 'C', 'C#'), 'Fm');
-eq('B° in C -> C° in C# (no B#°)', transposeChord('B°', 1, 'C', 'C#'), 'C°');
-eq('A in D -> F (not E#) in B', transposeChord('C#', -1, 'D', 'C#'), 'C');
+eq('bVII Bb in C -> B in Db (Cb cleaned)', transposeChord('Bb', 1, 'C', 'Db'), 'B');
+eq('Ab in Cm -> B in Ebm (Cb cleaned)', transposeChord('Ab', 3, 'Cm', 'Ebm'), 'B');
+eq('Em in C -> Fm in Db', transposeChord('Em', 1, 'C', 'Db'), 'Fm');
+eq('B° in C -> C° in Db', transposeChord('B°', 1, 'C', 'Db'), 'C°');
+eq('C# in D -> C in Db', transposeChord('C#', -1, 'D', 'Db'), 'C');
 eq('sharp key spelling: F -> F# for Bb', transposeChord('Bb', 1, 'F', 'F#'), 'B');
 eq('flat key spelling: G -> F, F#m -> Em', transposeChord('F#m', -2, 'G', 'F'), 'Em');
 eq('C#m in A -> F: Am', transposeChord('C#m', -4, 'A', 'F'), 'Am');
@@ -400,24 +401,123 @@ console.log('=== Dynamics set (v51) ===');
   check('example has no build', !/build|↗/.test(EXAMPLE_STRUCTURE));
 }
 
-console.log('=== Common key names (v52) ===');
+console.log('=== Standard keys (v53) ===');
 {
-  eq('MAJOR_KEYS', [...MAJOR_KEYS], ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B']);
-  eq('MINOR_KEYS', [...MINOR_KEYS], ['Cm', 'C#m', 'Dm', 'D#m', 'Em', 'Fm', 'F#m', 'Gm', 'G#m', 'Am', 'Bbm', 'Bm']);
-  eq('C +1 -> C#', transposeKey('C', 1), 'C#');
-  eq('D -1 -> C#', transposeKey('D', -1), 'C#');
-  eq('Dm +1 -> D#m', transposeKey('Dm', 1), 'D#m');
-  eq('Em -1 -> D#m', transposeKey('Em', -1), 'D#m');
-  eq('legacy keys normalized', ['Db', 'Ebm', 'Gb', 'A#m', 'C#', 'Bbm', 'H', ''].map(normalizeKey), ['C#', 'D#m', 'F#', 'Bbm', 'C#', 'Bbm', '', '']);
-  const legacy = loadSongs({ getItem: () => '[{"id":"a","title":"Old","key":"Db","structure":"| Db | Gb |"},{"id":"b","title":"Old2","key":"Ebm","structure":"| Ebm |"}]' });
-  eq('saved Db / Ebm songs load as C# / D#m (chords untouched)', legacy.map((x) => [x.key, x.structure]), [['C#', '| Db | Gb |'], ['D#m', '| Ebm |']]);
-  eq('C -> C# song', transposeSong({ key: 'C', structure: '| C | Em | G | Am | Bdim |' }, 1), { key: 'C#', structure: '| C# | Fm | G# | A#m | Cdim |' });
-  eq('C# -> D song', transposeSong({ key: 'C#', structure: '| C# | Fm | G# | A#m |' }, 1), { key: 'D', structure: '| D | F#m | A | Bm |' });
-  eq('D#m -> Em song', transposeSongToKey({ key: 'D#m', structure: '| D#m | B | F# | C# |' }, 'Em'), { key: 'Em', structure: '| Em | C | G | D |' });
-  check('no transposed chord uses E#/B#/Cb/Fb or double accidentals', ALL_KEYS_LIST.every((from) => ALL_KEYS_LIST.filter((k) => k.endsWith('m') === from.endsWith('m')).every((to) => {
+  eq('MAJOR_KEYS', [...MAJOR_KEYS], ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B']);
+  eq('MINOR_KEYS', [...MINOR_KEYS], ['Cm', 'C#m', 'Dm', 'Ebm', 'Em', 'Fm', 'F#m', 'Gm', 'G#m', 'Am', 'Bbm', 'Bm']);
+  eq('C +1 -> Db', transposeKey('C', 1), 'Db');
+  eq('D -1 -> Db', transposeKey('D', -1), 'Db');
+  eq('Dm +1 -> Ebm', transposeKey('Dm', 1), 'Ebm');
+  eq('Em -1 -> Ebm', transposeKey('Em', -1), 'Ebm');
+  eq('F +1 -> F#', transposeKey('F', 1), 'F#');
+  eq('legacy keys normalized', ['C#', 'D#m', 'Gb', 'A#m', 'Db', 'Ebm', 'Bbm', 'H', ''].map(normalizeKey), ['Db', 'Ebm', 'F#', 'Bbm', 'Db', 'Ebm', 'Bbm', '', '']);
+  const legacy = loadSongs({ getItem: () => '[{"id":"a","title":"Old","key":"C#","structure":"| C# | F# |"},{"id":"b","title":"Old2","key":"D#m","structure":"| D#m |"}]' });
+  eq('saved v52 C# / D#m songs load as Db / Ebm (chords untouched)', legacy.map((x) => [x.key, x.structure]), [['Db', '| C# | F# |'], ['Ebm', '| D#m |']]);
+  eq('legacy C# song transposes', transposeSong({ key: 'C#', structure: '| C# | Fm | F# | G# |' }, 1), { key: 'D', structure: '| D | F#m | G | A |' });
+  eq('C -> Db song', transposeSong({ key: 'C', structure: '| C | Em | G | Am | Bdim |' }, 1), { key: 'Db', structure: '| Db | Fm | Ab | Bbm | Cdim |' });
+  eq('Db -> D song', transposeSong({ key: 'Db', structure: '| Db | Fm | Ab | Bbm |' }, 1), { key: 'D', structure: '| D | F#m | A | Bm |' });
+  eq('Ebm -> Em song', transposeSongToKey({ key: 'Ebm', structure: '| Ebm | B | Gb | Db |' }, 'Em'), { key: 'Em', structure: '| Em | C | G | D |' });
+  check('no transposed diatonic chord uses E#/B#/Cb/Fb or double accidentals', ALL_KEYS_LIST.every((from) => ALL_KEYS_LIST.filter((k) => k.endsWith('m') === from.endsWith('m')).every((to) => {
     const out = transposeSongToKey({ key: from, structure: diatonicChords(from).map((c) => '| ' + c.name + ' |').join('\n') }, to).structure;
-    return !/(E#|B#|Cb|Fb|##|bb)/.test(out);
+    return !/(E#|B#|Cb|Fb|##|bb)/.test(out) && out === diatonicChords(to).map((c) => '| ' + c.name + ' |').join('\n');
   })));
+  check('no chromatic chord in any key uses E#/B#/Cb/Fb or ##/bb', ALL_KEYS_LIST.every((k) => [...Array(12).keys()].every((c) => ['', 'm', '°', '7'].every((q) => {
+    const out = transposeChord(['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'][c] + q, 0, 'C', k);
+    return !/(E#|B#|Cb|Fb|##|bb)/.test(out);
+  }))));
+}
+
+console.log('=== Diatonic chords, all 24 keys (v53) ===');
+{
+  const want: Record<string, string> = {
+    C: 'C Dm Em F G Am B°', Db: 'Db Ebm Fm Gb Ab Bbm C°', D: 'D Em F#m G A Bm C#°', Eb: 'Eb Fm Gm Ab Bb Cm D°',
+    E: 'E F#m G#m A B C#m D#°', F: 'F Gm Am Bb C Dm E°', 'F#': 'F# G#m A#m B C# D#m F°', G: 'G Am Bm C D Em F#°',
+    Ab: 'Ab Bbm Cm Db Eb Fm G°', A: 'A Bm C#m D E F#m G#°', Bb: 'Bb Cm Dm Eb F Gm A°', B: 'B C#m D#m E F# G#m A#°',
+    Cm: 'Cm D° Eb Fm Gm Ab Bb', 'C#m': 'C#m D#° E F#m G#m A B', Dm: 'Dm E° F Gm Am Bb C', Ebm: 'Ebm F° Gb Abm Bbm B Db',
+    Em: 'Em F#° G Am Bm C D', Fm: 'Fm G° Ab Bbm Cm Db Eb', 'F#m': 'F#m G#° A Bm C#m D E', Gm: 'Gm A° Bb Cm Dm Eb F',
+    'G#m': 'G#m A#° B C#m D#m E F#', Am: 'Am B° C Dm Em F G', Bbm: 'Bbm C° Db Ebm Fm Gb Ab', Bm: 'Bm C#° D Em F#m G A',
+  };
+  for (const k of ALL_KEYS_LIST) eq('diatonic ' + k, diatonicChords(k).map((c) => c.name).join(' '), want[k]);
+}
+
+console.log('=== Contextual chromatic spelling (v53) ===');
+{
+  // Chords written in C (from) moved to a target key: semitone offset from the target tonic picks the slot.
+  const inKey = (chord: string, key: string) => {
+    const semis = semitonesBetween('C', key);
+    return transposeChord(chord, semis, 'C', key);
+  };
+  const inMinor = (chord: string, key: string) => transposeChord(chord, semitonesBetween('Am', key), 'Am', key);
+  // Major: bII / #I°
+  eq('bII Db in C', inKey('Db', 'C'), 'Db');
+  eq('bII Eb in D', inKey('Db', 'D'), 'Eb');
+  eq('bII Ab in G', inKey('Db', 'G'), 'Ab');
+  eq('#I° C#° in C', inKey('C#°', 'C'), 'C#°');
+  eq('#I° D#° in D', inKey('C#°', 'D'), 'D#°');
+  eq('#I° G#dim in G', inKey('C#dim', 'G'), 'G#dim');
+  eq('#I° C#m7b5 in C', inKey('Dbm7b5', 'C'), 'C#m7b5');
+  // bIII
+  eq('bIII Eb in C', inKey('Eb', 'C'), 'Eb');
+  eq('bIII Bb in G', inKey('Eb', 'G'), 'Bb');
+  eq('bIII F in D', inKey('Eb', 'D'), 'F');
+  // #IV / V/V
+  eq('#IV F# in C', inKey('F#', 'C'), 'F#');
+  eq('#IV C# in G', inKey('F#', 'G'), 'C#');
+  eq('#IV B in F', inKey('F#', 'F'), 'B');
+  eq('#IV F°/Fdim in B (E# cleaned)', inKey('F#°', 'B'), 'F°');
+  // bVI / #V°
+  eq('bVI Ab in C', inKey('Ab', 'C'), 'Ab');
+  eq('bVI Eb in G', inKey('Ab', 'G'), 'Eb');
+  eq('bVI Bb in D', inKey('Ab', 'D'), 'Bb');
+  eq('#V° G#° in C', inKey('G#°', 'C'), 'G#°');
+  eq('#V° D#° in G', inKey('G#°', 'G'), 'D#°');
+  eq('#V° A#dim in D', inKey('Abdim', 'D'), 'A#dim');
+  // bVII
+  eq('bVII Bb in C', inKey('Bb', 'C'), 'Bb');
+  eq('bVII F in G', inKey('Bb', 'G'), 'F');
+  eq('bVII C in D', inKey('Bb', 'D'), 'C');
+  eq('bVII Eb in F', inKey('Bb', 'F'), 'Eb');
+  eq('bVII E in F# (no Fb)', inKey('Bb', 'F#'), 'E');
+  // Minor: bII Neapolitan
+  eq('min bII Bb in Am', inMinor('Bb', 'Am'), 'Bb');
+  eq('min bII Eb in Dm', inMinor('Bb', 'Dm'), 'Eb');
+  // V/iv (major III#)
+  eq('V/iv C# in Am', inMinor('C#', 'Am'), 'C#');
+  eq('V/iv F# in Dm', inMinor('C#', 'Dm'), 'F#');
+  eq('V/iv G# in Em', inMinor('C#', 'Em'), 'G#');
+  eq('V/iv E in Cm', inMinor('C#', 'Cm'), 'E');
+  eq('V/iv G in Ebm', inMinor('C#', 'Ebm'), 'G');
+  // #iv / bv (bias)
+  eq('#iv D# in Em', inMinor('D#°', 'Em'), 'A#°');
+  eq('#iv in Bm: E# cleaned to F', inMinor('D#', 'Bm'), 'F');
+  eq('#iv F#m: B#->C cleaned', inMinor('D#°', 'F#m'), 'C°');
+  eq('bv Ab in Dm', inMinor('Eb', 'Dm'), 'Ab');
+  eq('bv Db in Gm', inMinor('Eb', 'Gm'), 'Db');
+  eq('Am bv non-dim -> Eb', inMinor('Eb', 'Am'), 'Eb');
+  eq('Am #iv dim -> D#°', inMinor('D#°', 'Am'), 'D#°');
+  eq('Am #iv dim from flat -> D#dim', inMinor('Ebdim', 'Am'), 'D#dim');
+  // Dorian VI
+  eq('Dorian VI F# in Am', inMinor('F#', 'Am'), 'F#');
+  eq('Dorian VI C# in Em', inMinor('F#', 'Em'), 'C#');
+  eq('Dorian VI B in Dm', inMinor('F#', 'Dm'), 'B');
+  eq('Dorian VI A in Cm', inMinor('F#', 'Cm'), 'A');
+  // Harmonic minor leading tone
+  eq('vii° G#° in Am', inMinor('G#°', 'Am'), 'G#°');
+  eq('V E -> leading tone D# in Em (B7 bass)', inMinor('G#', 'Em'), 'D#');
+  eq('leading tone C# in Dm', inMinor('G#', 'Dm'), 'C#');
+  eq('leading tone F# in Gm', inMinor('G#', 'Gm'), 'F#');
+  eq('leading tone D in Ebm', inMinor('G#°', 'Ebm'), 'D°');
+  eq('leading tone G (not F##) in G#m', inMinor('G#°', 'G#m'), 'G°');
+  // Slash chords: root and bass both follow the table
+  eq('slash D/F# G->A', transposeChord('D/F#', 2, 'G', 'A'), 'E/G#');
+  eq('slash Am/G# (leading tone bass) Am->Dm', transposeChord('Am/G#', 5, 'Am', 'Dm'), 'Dm/C#');
+  eq('slash C/Bb (bVII bass) C->D', transposeChord('C/Bb', 2, 'C', 'D'), 'D/C');
+  eq('slash C/Bb C->Db', transposeChord('C/Bb', 1, 'C', 'Db'), 'Db/B');
+  eq('slash E/G# in Am -> Ebm', transposeChord('E/G#', 6, 'Am', 'Ebm'), 'Bb/D');
+  eq('slash G/B G->F#', transposeChord('G/B', -1, 'G', 'F#'), 'F#/A#');
+  // Songs
+  eq('Am song with Dorian/harmonic -> Em', transposeSongToKey({ key: 'Am', structure: '| Am | D | E7 | G#° | F | Bb |' }, 'Em'), { key: 'Em', structure: '| Em | A | B7 | D#° | C | F |' });
+  eq('C song with borrowed chords -> D', transposeSongToKey({ key: 'C', structure: '| C | Bb | Ab | Eb | F#° | D7 |' }, 'D'), { key: 'D', structure: '| D | C | Bb | F | G#° | E7 |' });
 }
 
 console.log('=== Storage ===');

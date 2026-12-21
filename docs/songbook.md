@@ -1,4 +1,4 @@
-# Songbook (v47–v52)
+# Songbook (v47–v53)
 
 Route: `#/songbook`. Rough song-structure cheat sheets for gigs and rehearsals.
 Code: `src/data/songbook.ts` (pure engine), `src/pages/SongbookPage.tsx` (UI), `src/components/ChartView.tsx` (chart renderer for screen, A5 preview and print), `src/pages/songbook.css` (chart + print CSS).
@@ -60,11 +60,16 @@ Four markings, for a whole section or a single chord. The chart (screen and colo
 - Toolbar: "Section" buttons Ring / Soft / Hard / ✕ Stop toggle the header at/above the cursor; "Chord" buttons toggle `◇` / `(p)` / `!!` / `✕` on the chord at the cursor. Buttons are styled like the chart.
 - **Build was removed in v51.** Legacy `↗` / `(build)` suffixes and `[X · build]` headers still parse (stripped, no styling) so old songs don't break.
 
-## Keys (v52)
+## Keys & chord spelling (v53, agreed with John)
 
-- Major: `C C# D Eb E F F# G Ab A Bb B`. Minor: `Cm C#m Dm D#m Em Fm F#m Gm G#m Am Bbm Bm` (common names; `C#` instead of `Db`, `D#m` instead of `Ebm`).
-- `normalizeKey` maps older/uncommon names (`Db`→`C#`, `Gb`→`F#`, `Ebm`→`D#m`, `A#m`→`Bbm` …); saved songs with such keys load with the common key, their chords stay as typed.
-- Diatonic chord names are written readable for guitarists: `E#`/`B#`/`Cb`/`Fb` roots become `F`/`C`/`B`/`E` (C# major: `C# D#m Fm F# G# A#m C°`; F# major vii° = `F°`).
+- Major: `C Db D Eb E F F# G Ab A Bb B` (Db over C#: 5 flats vs 7 sharps; F# over Gb: IV is B, not Cb).
+- Minor: `Cm C#m Dm Ebm Em Fm F#m Gm G#m Am Bbm Bm` (Ebm over D#m: leading tone D instead of C##).
+- International B/Bb, never H. `normalizeKey` maps enharmonic names (`C#`→`Db`, `D#m`→`Ebm`, `Gb`→`F#`, `A#m`→`Bbm` …). Saved songs (incl. v52 `C#`/`D#m`) load with the standard key; chords in the text stay as typed.
+- Diatonic chords: strict one letter per degree, then gig-friendly cleanup `E#→F`, `B#→C`, `Cb→B`, `Fb→E`, never `##`/`bb` (F# vii° = `F°`, Ebm VI = `B`).
+- Transposition (`spellInKey`): each chord root and slash bass is placed by its semitone offset from the target tonic; diatonic offsets use the scale spelling, chromatic offsets a fixed slot:
+  - Major: +1 bII (flat; dim → #I°), +3 bIII, +6 #IV, +8 bVI (flat; dim → #V°), +10 bVII.
+  - Minor: +1 bII (Neapolitan), +4 raised III (V/iv), +6 #iv in sharp minors (Em Bm F#m C#m G#m) / bv in flat minors (Dm Gm Cm Fm Bbm Ebm), Am: dim → D#, else Eb; +9 raised VI (Dorian), +11 raised VII (leading tone).
+  - Dim = `dim`, `°`, `ø`, `m7b5`. The same cleanup runs at the end. Without a key, chords keep their own accidental style.
 
 ## Transpose
 
