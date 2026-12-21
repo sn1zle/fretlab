@@ -26,8 +26,11 @@ import {
   insertSection,
   isSongKey,
   loadSongs,
-  MAJOR_KEYS,
-  MINOR_KEYS,
+  getMajorKeys,
+  getMinorKeys,
+  getKeyEnharmonicSide,
+  respellToTwin,
+  type EnharmonicPref,
   newSongId,
   parseStructure,
   saveSongs,
@@ -54,6 +57,7 @@ const DYN_BTN: Record<Dyn, string> = {
 };
 
 const SECTION_TEMPLATES = ['Intro', 'Strophe', 'Pre-Chorus', 'Refrain', 'Bridge', 'Solo', 'Outro'];
+const ENHARMONIC_KEY = 'songsponge:songbook:enharmonic';
 const DENSITY_KEY = 'songsponge:songbook:density';
 const MM = 96 / 25.4;
 const PAPER_W = 148 * MM;
@@ -189,6 +193,13 @@ export function SongbookPage({ onNavigateHome }: { onNavigateHome: () => void })
       return 'compact';
     }
   });
+  const [enharmonic, setEnharmonic] = useState<EnharmonicPref>(() => {
+    try {
+      return localStorage.getItem(ENHARMONIC_KEY) === 'sharp' ? 'sharp' : 'flat';
+    } catch {
+      return 'flat';
+    }
+  });
   const [modalW, setModalW] = useState(600);
   const taRef = useRef<HTMLTextAreaElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
@@ -211,6 +222,24 @@ export function SongbookPage({ onNavigateHome }: { onNavigateHome: () => void })
       /* ignore */
     }
   }, [density]);
+
+  // A song in an enharmonic key (Db/C#, Gb/F#, Ebm/D#m, Abm/G#m, Bbm/A#m) shows its own side.
+  const pref: EnharmonicPref = (song && getKeyEnharmonicSide(song.key)) || enharmonic;
+  const majorKeys = getMajorKeys(pref);
+  const minorKeys = getMinorKeys(pref);
+  const choosePref = (next: EnharmonicPref) => {
+    setEnharmonic(next);
+    try {
+      localStorage.setItem(ENHARMONIC_KEY, next);
+    } catch {
+      /* ignore */
+    }
+    if (song && getKeyEnharmonicSide(song.key) && getKeyEnharmonicSide(song.key) !== next) {
+      const r = respellToTwin(song);
+      updateSong(song.id, r);
+      setStatus('Respelled in ' + r.key);
+    }
+  };
 
   const confirmDelete = !!song && confirmDeleteId === song.id;
   const setConfirmDelete = (on: boolean) => setConfirmDeleteId(on && song ? song.id : null);
@@ -301,7 +330,7 @@ export function SongbookPage({ onNavigateHome }: { onNavigateHome: () => void })
 
   const transpose = (semis: number) => {
     if (!song) return;
-    const r = transposeSong(song, semis);
+    const r = transposeSong(song, semis, pref);
     updateSong(song.id, r);
     setStatus('Transposed ' + (semis > 0 ? '+' : '') + semis + (r.key ? ' → ' + r.key : ''));
   };
@@ -460,31 +489,55 @@ export function SongbookPage({ onNavigateHome }: { onNavigateHome: () => void })
                       className="w-full h-9 px-2.5 rounded-md bg-[#0c0e12] border border-zinc-800 text-[16px] sm:text-sm text-zinc-100 tabular-nums focus:outline-none focus:border-zinc-600"
                     />
                   </label>
-                  <label className="w-24">
+                  <div>
                     <span className="block text-[11px] text-zinc-500 mb-1">Key</span>
+                    <div className="flex items-center gap-1">
                     <select
+                      aria-label="Key"
                       value={song.key}
                       title="Sets the key label (chords stay). Use Transpose to move the chords."
                       onChange={(e) => updateSong(song.id, { key: e.target.value })}
-                      className="w-full h-9 px-2 rounded-md bg-[#0c0e12] border border-zinc-800 text-[16px] sm:text-sm text-zinc-100 focus:outline-none focus:border-zinc-600"
+                      className="w-20 h-9 px-2 rounded-md bg-[#0c0e12] border border-zinc-800 text-[16px] sm:text-sm text-zinc-100 focus:outline-none focus:border-zinc-600"
                     >
                       <option value="">—</option>
                       <optgroup label="Major">
-                        {MAJOR_KEYS.map((k) => (
+                        {majorKeys.map((k) => (
                           <option key={k} value={k}>
                             {k}
                           </option>
                         ))}
                       </optgroup>
                       <optgroup label="Minor">
-                        {MINOR_KEYS.map((k) => (
+                        {minorKeys.map((k) => (
                           <option key={k} value={k}>
                             {k}
                           </option>
                         ))}
                       </optgroup>
                     </select>
-                  </label>
+                    <div
+                      role="group"
+                      aria-label="Flat or sharp keys"
+                      title="Flat or sharp spelling for Db/C#, Gb/F#, Ebm/D#m, Abm/G#m, Bbm/A#m (respells the chords)"
+                      className="inline-flex h-9 rounded-md border border-zinc-800 bg-[#0c0e12] p-0.5"
+                    >
+                      {(['flat', 'sharp'] as const).map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          aria-pressed={pref === m}
+                          onClick={() => choosePref(m)}
+                          className={
+                            'w-7 rounded text-sm leading-none transition ' +
+                            (pref === m ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300')
+                          }
+                        >
+                          {m === 'flat' ? '♭' : '♯'}
+                        </button>
+                      ))}
+                    </div>
+                    </div>
+                  </div>
                   <div className="flex items-center gap-1.5 ml-auto">
                     <Btn onClick={duplicate} title="Duplicate song" className="h-9">
                       <Copy className="w-3.5 h-3.5" />
@@ -547,7 +600,7 @@ export function SongbookPage({ onNavigateHome }: { onNavigateHome: () => void })
                       className="h-7 px-1.5 rounded-md bg-[#0c0e12] border border-zinc-800 text-[16px] sm:text-xs text-zinc-300 disabled:opacity-40 focus:outline-none"
                     >
                       <option value="">to…</option>
-                      {(song.key.endsWith('m') ? MINOR_KEYS : MAJOR_KEYS).map((k) => (
+                      {(song.key.endsWith('m') ? minorKeys : majorKeys).map((k) => (
                         <option key={k} value={k} disabled={k === song.key}>
                           {k}
                         </option>

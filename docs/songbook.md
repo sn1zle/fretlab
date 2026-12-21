@@ -1,4 +1,4 @@
-# Songbook (v47–v53)
+# Songbook (v47–v54)
 
 Route: `#/songbook`. Rough song-structure cheat sheets for gigs and rehearsals.
 Code: `src/data/songbook.ts` (pure engine), `src/pages/SongbookPage.tsx` (UI), `src/components/ChartView.tsx` (chart renderer for screen, A5 preview and print), `src/pages/songbook.css` (chart + print CSS).
@@ -60,16 +60,18 @@ Four markings, for a whole section or a single chord. The chart (screen and colo
 - Toolbar: "Section" buttons Ring / Soft / Hard / ✕ Stop toggle the header at/above the cursor; "Chord" buttons toggle `◇` / `(p)` / `!!` / `✕` on the chord at the cursor. Buttons are styled like the chart.
 - **Build was removed in v51.** Legacy `↗` / `(build)` suffixes and `[X · build]` headers still parse (stripped, no styling) so old songs don't break.
 
-## Keys & chord spelling (v53, agreed with John)
+## Keys, ♭/♯ toggle & chord spelling (v53–v54)
 
-- Major: `C Db D Eb E F F# G Ab A Bb B` (Db over C#: 5 flats vs 7 sharps; F# over Gb: IV is B, not Cb).
-- Minor: `Cm C#m Dm Ebm Em Fm F#m Gm G#m Am Bbm Bm` (Ebm over D#m: leading tone D instead of C##).
-- International B/Bb, never H. `normalizeKey` maps enharmonic names (`C#`→`Db`, `D#m`→`Ebm`, `Gb`→`F#`, `A#m`→`Bbm` …). Saved songs (incl. v52 `C#`/`D#m`) load with the standard key; chords in the text stay as typed.
-- Diatonic chords: strict one letter per degree, then gig-friendly cleanup `E#→F`, `B#→C`, `Cb→B`, `Fb→E`, never `##`/`bb` (F# vii° = `F°`, Ebm VI = `B`).
+- Standard list (no preference, v53 with John): major `C Db D Eb E F F# G Ab A Bb B`, minor `Cm C#m Dm Ebm Em Fm F#m Gm G#m Am Bbm Bm`. International B/Bb, never H.
+- v54: the 5 enharmonic pairs are first-class keys: `Db/C#`, `Gb/F#`, `Ebm/D#m`, `Abm/G#m`, `Bbm/A#m` (29 keys in total). Helpers: `getMajorKeys(pref)`, `getMinorKeys(pref)`, `getKeysForMode(pref)`, `getEnharmonicTwin(key)`, `getKeyEnharmonicSide(key)`, `respellToTwin(song)`.
+  - sharp: `C C# D Eb E F F# G Ab A Bb B` / `Cm C#m Dm D#m Em Fm F#m Gm G#m Am A#m Bm`
+  - flat: `C Db D Eb E F Gb G Ab A Bb B` / `Cm C#m Dm Ebm Em Fm F#m Gm Abm Am Bbm Bm`
+- UI: segmented `♭ | ♯` toggle next to the Key select; stored in `localStorage['songsponge:songbook:enharmonic']` (default flat). A song in an enharmonic key always shows its own side. Clicking the other side switches the key to its twin and respells every chord (0-semitone contextual transpose). The Key list, the "to…" list and ±1 transpose follow the active side.
+- Diatonic chords: strict one letter per degree, single E#/B#/Cb/Fb kept (C#: `C# D#m E#m F# G# A#m B#°`; Abm: `Abm Bb° Cb Dbm Ebm Fb Gb`). Only double accidentals are simplified.
 - Transposition (`spellInKey`): each chord root and slash bass is placed by its semitone offset from the target tonic; diatonic offsets use the scale spelling, chromatic offsets a fixed slot:
   - Major: +1 bII (flat; dim → #I°), +3 bIII, +6 #IV, +8 bVI (flat; dim → #V°), +10 bVII.
-  - Minor: +1 bII (Neapolitan), +4 raised III (V/iv), +6 #iv in sharp minors (Em Bm F#m C#m G#m) / bv in flat minors (Dm Gm Cm Fm Bbm Ebm), Am: dim → D#, else Eb; +9 raised VI (Dorian), +11 raised VII (leading tone).
-  - Dim = `dim`, `°`, `ø`, `m7b5`. The same cleanup runs at the end. Without a key, chords keep their own accidental style.
+  - Minor: +1 bII (Neapolitan), +4 raised III (V/iv), +6 #iv in sharp minors (Em Bm F#m C#m G#m D#m A#m) / bv in the others (Am: dim → D#, else Eb), +9 raised VI (Dorian), +11 raised VII (leading tone).
+  - Dim = `dim`, `°`, `ø`, `m7b5`. Single E#/B#/Cb/Fb stay; `##`/`bb` become the natural or single-accidental note (D#m leading tone C## → D). Without a key, chords keep their own accidental style.
 
 ## Transpose
 

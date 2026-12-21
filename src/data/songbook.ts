@@ -114,24 +114,64 @@ const FLAT_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 
 /**
  * Standard guitarist keys (v53, international B/Bb, never H):
  * Db over C# (5 flats vs 7 sharps), F# over Gb (IV = B, not Cb), Ebm over D#m (leading tone D, no C##).
+ * Used when no ♭/♯ preference is given.
  */
 export const MAJOR_KEYS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'] as const;
 export const MINOR_KEYS = ['Cm', 'C#m', 'Dm', 'Ebm', 'Em', 'Fm', 'F#m', 'Gm', 'G#m', 'Am', 'Bbm', 'Bm'] as const;
 
-/** Enharmonic spellings mapped to the standard key (saved v52 songs with key 'C#' / 'D#m' keep working). */
+export type EnharmonicPref = 'flat' | 'sharp';
+
+/** The 5 enharmonic key pairs (5–7 accidentals) as [flat, sharp] (v54: both sides are first-class keys). */
+export const ENHARMONIC_PAIRS: readonly (readonly [string, string])[] = [
+  ['Db', 'C#'],
+  ['Gb', 'F#'],
+  ['Ebm', 'D#m'],
+  ['Abm', 'G#m'],
+  ['Bbm', 'A#m'],
+];
+
+function pick(list: readonly string[], pref: EnharmonicPref): string[] {
+  return list.map((k) => {
+    const pair = ENHARMONIC_PAIRS.find((pr) => pr.includes(k));
+    return pair ? pair[pref === 'flat' ? 0 : 1] : k;
+  });
+}
+export function getMajorKeys(pref: EnharmonicPref): string[] {
+  return pick(MAJOR_KEYS, pref);
+}
+export function getMinorKeys(pref: EnharmonicPref): string[] {
+  return pick(MINOR_KEYS, pref);
+}
+export function getKeysForMode(pref: EnharmonicPref): { major: string[]; minor: string[] } {
+  return { major: getMajorKeys(pref), minor: getMinorKeys(pref) };
+}
+/** Enharmonic twin of a key (Db <-> C#, Gb <-> F#, Ebm <-> D#m, Abm <-> G#m, Bbm <-> A#m), else null. */
+export function getEnharmonicTwin(key: string): string | null {
+  const pair = ENHARMONIC_PAIRS.find((pr) => pr.includes(key));
+  if (!pair) return null;
+  return pair[0] === key ? pair[1] : pair[0];
+}
+/** 'flat' / 'sharp' for the 10 enharmonic keys, null for all others. */
+export function getKeyEnharmonicSide(key: string): EnharmonicPref | null {
+  const pair = ENHARMONIC_PAIRS.find((pr) => pr.includes(key));
+  if (!pair) return null;
+  return pair[0] === key ? 'flat' : 'sharp';
+}
+
+/** Rare spellings mapped to a supported key. */
 const KEY_ALIASES: Record<string, string> = {
-  'C#': 'Db', Gb: 'F#', Cb: 'B', 'D#': 'Eb', 'G#': 'Ab', 'A#': 'Bb',
-  'D#m': 'Ebm', Dbm: 'C#m', Gbm: 'F#m', Abm: 'G#m', 'A#m': 'Bbm', Cbm: 'Bm',
+  'D#': 'Eb', 'G#': 'Ab', 'A#': 'Bb', Cb: 'B', 'E#': 'F', 'B#': 'C', Fb: 'E',
+  Dbm: 'C#m', Gbm: 'F#m', Cbm: 'Bm', 'E#m': 'Fm', 'B#m': 'Cm', Fbm: 'Em',
 };
 
-/** Map a key name to one of MAJOR_KEYS / MINOR_KEYS ('' when unknown). */
+/** Map a key name to a supported key ('' when unknown). */
 export function normalizeKey(k: string): string {
   if (ALL_KEYS.includes(k)) return k;
   return KEY_ALIASES[k] ?? '';
 }
-export const ALL_KEYS: readonly string[] = [...MAJOR_KEYS, ...MINOR_KEYS];
+export const ALL_KEYS: readonly string[] = [...MAJOR_KEYS, ...MINOR_KEYS, ...ENHARMONIC_PAIRS.map((pr) => (MAJOR_KEYS as readonly string[]).includes(pr[0]) || (MINOR_KEYS as readonly string[]).includes(pr[0]) ? pr[1] : pr[0])];
 
-const FLAT_KEYS = new Set(['F', 'Bb', 'Eb', 'Ab', 'Db', 'Gb', 'Dm', 'Gm', 'Cm', 'Fm', 'Bbm', 'Ebm']);
+const FLAT_KEYS = new Set(['F', 'Bb', 'Eb', 'Ab', 'Db', 'Gb', 'Dm', 'Gm', 'Cm', 'Fm', 'Bbm', 'Ebm', 'Abm']);
 
 export function isSongKey(k: string): boolean {
   return ALL_KEYS.includes(k);
@@ -217,10 +257,6 @@ const MAJOR_QUALS = ['', 'm', 'm', '', '', 'm', '°'];
 const MINOR_ROMANS = ['i', 'ii°', 'III', 'iv', 'v', 'VI', 'VII'];
 const MINOR_QUALS = ['m', '°', '', 'm', 'm', '', ''];
 
-const READABLE: Record<string, string> = { 'E#': 'F', 'B#': 'C', Cb: 'B', Fb: 'E' };
-function readableNote(n: string): string {
-  return READABLE[n] ?? n;
-}
 
 export function diatonicChords(key: string): DiatonicChord[] {
   const info = parseKey(key);
@@ -228,16 +264,16 @@ export function diatonicChords(key: string): DiatonicChord[] {
   const notes = scaleNotes(key);
   const romans = info.minor ? MINOR_ROMANS : MAJOR_ROMANS;
   const quals = info.minor ? MINOR_QUALS : MAJOR_QUALS;
-  // Gig-friendly: E#/B#/Cb/Fb roots are written F/C/B/E (F# major: F°, Ebm: B).
-  return notes.map((n, i) => ({ roman: romans[i], name: readableNote(n) + quals[i] }));
+  // Strict one letter per degree (v54): C# major = C# D#m E#m F# G# A#m B#°.
+  return notes.map((n, i) => ({ roman: romans[i], name: n + quals[i] }));
 }
 
 /** Key a given number of semitones away, spelled from MAJOR_KEYS / MINOR_KEYS. */
-export function transposeKey(key: string, semis: number): string {
+export function transposeKey(key: string, semis: number, pref?: EnharmonicPref): string {
   const info = parseKey(key);
   if (!info) return key;
   const c = (((noteChroma(info.tonic)! + semis) % 12) + 12) % 12;
-  const list: readonly string[] = info.minor ? MINOR_KEYS : MAJOR_KEYS;
+  const list: readonly string[] = pref ? (info.minor ? getMinorKeys(pref) : getMajorKeys(pref)) : info.minor ? MINOR_KEYS : MAJOR_KEYS;
   return list.find((k) => noteChroma(info.minor ? k.slice(0, -1) : k) === c)!;
 }
 
@@ -358,7 +394,7 @@ export interface TransposeCtx {
 }
 
 /** Minor keys that lean sharp for the chromatic #iv/bv slot (Am: dim -> D#, else Eb). */
-const SHARP_MINORS = new Set(['Em', 'Bm', 'F#m', 'C#m', 'G#m']);
+const SHARP_MINORS = new Set(['Em', 'Bm', 'F#m', 'C#m', 'G#m', 'D#m', 'A#m']);
 const DIM_RE = /dim|°|ø|m7b5|m7♭5|^o/;
 
 /**
@@ -370,9 +406,8 @@ const MAJOR_SLOTS: Record<number, [number, number]> = { 1: [1, -1], 3: [2, -1], 
 const MAJOR_DIM_SLOTS: Record<number, [number, number]> = { 1: [0, 1], 8: [4, 1] };
 const MINOR_SLOTS: Record<number, [number, number]> = { 1: [1, -1], 4: [2, 1], 9: [5, 1], 11: [6, 1] };
 
-/** Gig-friendly cleanup: no E#/B#/Cb/Fb, no double accidentals. */
+/** Only double accidentals are simplified (C## -> D, Bbb -> A); single E#/B#/Cb/Fb stay (v54). */
 function cleanNote(n: string, key: string): string {
-  if (READABLE[n]) return READABLE[n];
   const p = parseNote(n);
   if (!p || Math.abs(p.acc) < 2) return n;
   const c = chromaOf(p);
@@ -447,15 +482,22 @@ export function transposeStructure(text: string, ctx: TransposeCtx): string {
     .join('\n');
 }
 
-export function transposeSong(input: Pick<Song, 'key' | 'structure'>, semis: number): { key: string; structure: string } {
+export function transposeSong(input: Pick<Song, 'key' | 'structure'>, semis: number, pref?: EnharmonicPref): { key: string; structure: string } {
   const song = { key: normalizeKey(input.key) || input.key, structure: input.structure };
   const s = ((semis % 12) + 12) % 12 === 0 ? 0 : semis;
   if (s === 0) return { key: song.key, structure: song.structure };
   if (isSongKey(song.key)) {
-    const toKey = transposeKey(song.key, s);
+    const toKey = transposeKey(song.key, s, pref);
     return { key: toKey, structure: transposeStructure(song.structure, { semis: s, fromKey: song.key, toKey }) };
   }
   return { key: song.key, structure: transposeStructure(song.structure, { semis: s }) };
+}
+
+/** Switch to the enharmonic twin key and respell every chord (0-semitone contextual transpose). */
+export function respellToTwin(song: Pick<Song, 'key' | 'structure'>): { key: string; structure: string } {
+  const twin = getEnharmonicTwin(song.key);
+  if (!twin) return { key: song.key, structure: song.structure };
+  return transposeSongToKey(song, twin);
 }
 
 export function transposeSongToKey(input: Pick<Song, 'key' | 'structure'>, rawTo: string): { key: string; structure: string } {
