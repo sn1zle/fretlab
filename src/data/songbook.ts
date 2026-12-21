@@ -548,7 +548,7 @@ const HEADER_RE = /^\s*\[([^\]]*)\]\s*(.*)$/;
 /** v56: "> cue" line = note on the current section (never transposed). */
 const NOTE_RE = /^\s*>\s?(.*)$/;
 /** v56: inline header note "[Strophe — quiet, count in]" (em dash with spaces). */
-const HEADER_NOTE_RE = /\s+—\s+/;
+const HEADER_NOTE_RE = /\s+(?:—|–|--?)\s+/;
 const REPEAT_RE = /^\(?\s*(?:(\d+)\s*[x×]|[x×]\s*(\d+))\s*\)?$/i;
 const AS_ABOVE_RE = /\(?\s*(?:as above|wie oben)\s*\)?/i;
 
@@ -584,8 +584,23 @@ const LEGACY_DYN = new Set(['build', '↗', 'cresc', 'crescendo', 'build up']);
 export function parseHeaderInner(inner: string): HeaderInfo {
   const all = inner.trim();
   const nm = HEADER_NOTE_RE.exec(all);
-  const note = nm ? all.slice(nm.index + nm[0].length).trim() : '';
-  return { ...parseHeaderName(nm ? all.slice(0, nm.index) : all), note };
+  const notes: string[] = [];
+  if (nm) notes.push(all.slice(nm.index + nm[0].length).trim());
+  const head = nm ? all.slice(0, nm.index) : all;
+  // "[Strophe · soft | quiet]": extra parts after the name that are no dynamic become the note (v57).
+  const parts = head.split(/\s*[·•|]\s*/).filter(Boolean);
+  if (parts.length > 1) {
+    let dynamic: Dyn | null = null;
+    const extra: string[] = [];
+    for (const part of parts.slice(1)) {
+      const d = parseDyn(part);
+      if (d) dynamic = d;
+      else if (!LEGACY_DYN.has(part.toLowerCase())) extra.push(part);
+    }
+    const base = parseHeaderName(parts[0]);
+    return { name: base.name, dynamic: dynamic ?? base.dynamic, note: [...extra, ...notes].filter(Boolean).join(' · ') };
+  }
+  return { ...parseHeaderName(head), note: notes.filter(Boolean).join(' · ') };
 }
 
 function parseHeaderName(trimmed: string): { name: string; dynamic: Dyn | null } {

@@ -1,4 +1,4 @@
-# Songbook (v47–v56)
+# Songbook (v47–v57)
 
 Route: `#/songbook`. Rough song-structure cheat sheets for gigs and rehearsals.
 Code: `src/data/songbook.ts` (pure engine), `src/pages/SongbookPage.tsx` (UI), `src/components/ChartView.tsx` (chart renderer for screen, A5 preview and print), `src/pages/songbook.css` (chart + print CSS).
@@ -117,4 +117,5 @@ UI: one-click **Undo** right after Simplify (until the text is edited).
   - `> cue text` lines under a `[Section]` (one or more), or inline `[Refrain · hard — all in]` (em dash with spaces). Shown muted italic next to the section title (wraps below when long), screen and A5.
   - Never transposed; Simplify keeps them, merges equal sections only with equal notes, and an as-above section keeps its own note (`[R] (as above)` + `> last time`).
   - Editor **Note** button adds `> ` under the current section header (after existing notes). Engine: `Section.notes`, `Section.headerNote`, `sectionNotes()`, `insertSectionNote()`.
+- v57: notes never in caps and subtler (smaller, weight 400, italic, `#71717a` screen / `#777` paper). Inline header notes also accept `[Strophe | note]`, `[Strophe · soft · note]` and spaced `-` / `–` (parts that are no dynamic become the note instead of ending up in the uppercase section name).
 

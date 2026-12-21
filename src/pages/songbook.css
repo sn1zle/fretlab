@@ -159,16 +159,18 @@
 .sb-pill--stop { color: var(--sb-stop); border-color: var(--sb-stop); }
 .sb-pill--band { color: var(--sb-band); border-color: var(--sb-band); border-style: dashed; font-weight: 500; }
 /* Section note (v56): muted italic cue next to the title, wraps under it when long */
-.sb-sec-note {
+/* v57: never caps, subtler (smaller, light, muted) */
+.sb-sec-head .sb-sec-note {
   font-style: italic;
   font-weight: 400;
-  color: var(--sb-dim);
+  color: #71717a;
   text-transform: none;
-  letter-spacing: 0;
-  font-size: calc(var(--sb-label-size) * 1.1);
+  letter-spacing: normal;
+  font-variant: normal;
+  font-size: calc(var(--sb-label-size) * 0.95);
   min-width: 0;
 }
-.sb-chart--paper .sb-sec-note { color: #444; }
+.sb-chart--paper .sb-sec-head .sb-sec-note { color: #777; }
 .sb-rep {
   font-weight: 800;
   color: var(--sb-fg);

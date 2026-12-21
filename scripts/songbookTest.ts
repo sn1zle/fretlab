@@ -650,6 +650,11 @@ console.log('=== Section notes (v56) ===');
   const n2 = insertSectionNote('[Strophe]\n> a\n| Bm |', 16);
   eq('note button after existing notes', n2.text, '[Strophe]\n> a\n> \n| Bm |');
   eq('note button without header', insertSectionNote('| G |', 2).text, '| G |\n> ');
+  eq('note via |', parseHeaderInner('Strophe | leise, Drummer'), { name: 'Strophe', dynamic: null, note: 'leise, Drummer' });
+  eq('dyn + note via ·', parseHeaderInner('Strophe · soft · Tom zählt ein'), { name: 'Strophe', dynamic: 'soft', note: 'Tom zählt ein' });
+  eq('note via spaced hyphen', parseHeaderInner('Bridge - slow down'), { name: 'Bridge', dynamic: null, note: 'slow down' });
+  eq('note via en dash + dyn', parseHeaderInner('Solo · band – Tom spielt'), { name: 'Solo', dynamic: 'band', note: 'Tom spielt' });
+  eq('Pre-Chorus · hard stays a name', parseHeaderInner('Pre-Chorus · hard'), { name: 'Pre-Chorus', dynamic: 'hard', note: '' });
   eq('used dynamics ignore notes', [...usedDynamics(parseStructure('[A]\n> hard stop!!\n| G |'))], []);
 }
 
