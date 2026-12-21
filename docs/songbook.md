@@ -1,4 +1,4 @@
-# Songbook (v47–v57)
+# Songbook (v47–v58)
 
 Route: `#/songbook`. Rough song-structure cheat sheets for gigs and rehearsals.
 Code: `src/data/songbook.ts` (pure engine), `src/pages/SongbookPage.tsx` (UI), `src/components/ChartView.tsx` (chart renderer for screen, A5 preview and print), `src/pages/songbook.css` (chart + print CSS).
@@ -118,4 +118,13 @@ UI: one-click **Undo** right after Simplify (until the text is edited).
   - Never transposed; Simplify keeps them, merges equal sections only with equal notes, and an as-above section keeps its own note (`[R] (as above)` + `> last time`).
   - Editor **Note** button adds `> ` under the current section header (after existing notes). Engine: `Section.notes`, `Section.headerNote`, `sectionNotes()`, `insertSectionNote()`.
 - v57: notes never in caps and subtler (smaller, weight 400, italic, `#71717a` screen / `#777` paper). Inline header notes also accept `[Strophe | note]`, `[Strophe · soft · note]` and spaced `-` / `–` (parts that are no dynamic become the note instead of ending up in the uppercase section name).
+
+## Print set: A4 landscape, 2 songs per page (v58)
+
+- Header button **Print A4 (2-up)** opens the Print set dialog: all songs with checkboxes (All / None), up/down order (pairs 1+2, 3+4, … with `p1 L` / `p1 R` labels), Compact / Ultra, **Cut line** (default on, stored in `songsponge:songbook:cutline`), live count `4 songs · 2 A4 pages`, primary **Print A4 (2-up)**.
+- Print mode state `printMode` ('a5' | 'a4'): the page `<style>` switches to `@page { size: A4 landscape; margin: 0 }` only while printing the set; `afterprint` resets to A5, and Print A5 always forces 'a5' first, so single-song A5 printing stays as before.
+- Layout: `.sb-a4-sheet` 297 × 209.5 mm grid of two `.sb-a4-slot` halves (148.5 mm, padding 7 × 8 mm = the A5 margins), page break after every sheet but the last; cut line = 0.4pt dashed `#d4d4d8` on the left half. Odd count: last sheet right half empty.
+- Long songs: `FitMeasure` measures each song off-screen at the slot width; when taller than one half it is shrunk with CSS `zoom` (dialog shows e.g. `67%`).
+- Helpers: `pairTwoUp`, `twoUpPageCount`, `moveInList` (tested).
+- Verified with headless Chrome printToPDF: 3 songs = 2 A4 landscape pages, 4 = 2, 5 = 3, no blank trailing page; A5 single print afterwards still 1 A5 page.
 

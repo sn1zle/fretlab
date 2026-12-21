@@ -354,6 +354,7 @@ Snapshots live in `/workspace/solopath-backup/vNN`. Early folders often contain 
 | v55 | Songbook chart + A5 print: one-line strip with the 7 diatonic chords and degrees under the header (`.sb-keychords` in ChartView/songbook.css), hidden without a key. Backup `/workspace/solopath-backup/v45`. |
 | v56 | Songbook: Ring just blue (no italic/frame); Band only `(Bm)` / `[Solo · band]` (muted, parentheses, dashed section line, toolbar Band + (C), legend); section notes `> cue` / `[Name — cue]` (+ Note button), untouched by Transpose, kept by Simplify. 456 songbook tests. Backup `/workspace/solopath-backup/v46`. |
 | v57 | Songbook section notes: no caps, subtler style; inline notes also via `|`, extra `·` part, spaced `-`/`–`. 461 songbook tests. Backup `/workspace/solopath-backup/v47`. |
+| v58 | Songbook Print set: A4 landscape 2-up (dialog with selection, order, density, cut line, page count; dynamic `@page`; auto-shrink of long songs). PDF verified (3→2, 4→2, 5→3 pages). 469 songbook tests. Backup `/workspace/solopath-backup/v48`. |
 
 ---
 

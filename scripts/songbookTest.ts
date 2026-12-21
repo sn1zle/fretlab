@@ -28,6 +28,9 @@ import {
   MAJOR_KEYS,
   MINOR_KEYS,
   normalizeKey,
+  pairTwoUp,
+  twoUpPageCount,
+  moveInList,
   splitBand,
   sectionNotes,
   insertSectionNote,
@@ -656,6 +659,18 @@ console.log('=== Section notes (v56) ===');
   eq('note via en dash + dyn', parseHeaderInner('Solo · band – Tom spielt'), { name: 'Solo', dynamic: 'band', note: 'Tom spielt' });
   eq('Pre-Chorus · hard stays a name', parseHeaderInner('Pre-Chorus · hard'), { name: 'Pre-Chorus', dynamic: 'hard', note: '' });
   eq('used dynamics ignore notes', [...usedDynamics(parseStructure('[A]\n> hard stop!!\n| G |'))], []);
+}
+
+console.log('=== A4 2-up print set (v58) ===');
+{
+  eq('pair 4', pairTwoUp(['a', 'b', 'c', 'd']), [['a', 'b'], ['c', 'd']]);
+  eq('pair 3 (odd: right empty)', pairTwoUp(['a', 'b', 'c']), [['a', 'b'], ['c', null]]);
+  eq('pair 1', pairTwoUp(['a']), [['a', null]]);
+  eq('pair 0', pairTwoUp([]), []);
+  eq('pages', [0, 1, 2, 3, 4, 5, 9].map(twoUpPageCount), [0, 1, 1, 2, 2, 3, 5]);
+  eq('move up', moveInList(['a', 'b', 'c'], 2, -1), ['a', 'c', 'b']);
+  eq('move down', moveInList(['a', 'b', 'c'], 0, 1), ['b', 'a', 'c']);
+  eq('move at ends is a no-op', [moveInList(['a', 'b'], 0, -1), moveInList(['a', 'b'], 1, 1)], [['a', 'b'], ['a', 'b']]);
 }
 
 console.log('=== Storage ===');

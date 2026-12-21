@@ -1240,6 +1240,27 @@ export function usedDynamics(song: ParsedSong): Set<Dyn> {
   return used;
 }
 
+/** Pair items into A4 landscape sheets with 2 A5 slots: [s0, s1], [s2, s3], … (odd count: right slot null). */
+export function pairTwoUp<T>(items: readonly T[]): [T, T | null][] {
+  const out: [T, T | null][] = [];
+  for (let i = 0; i < items.length; i += 2) out.push([items[i], i + 1 < items.length ? items[i + 1] : null]);
+  return out;
+}
+
+/** "4 songs · 2 A4 pages" helper. */
+export function twoUpPageCount(n: number): number {
+  return Math.ceil(Math.max(0, n) / 2);
+}
+
+/** Move one id up (-1) or down (+1) in a list (no-op at the ends). */
+export function moveInList<T>(list: readonly T[], index: number, dir: -1 | 1): T[] {
+  const j = index + dir;
+  if (index < 0 || index >= list.length || j < 0 || j >= list.length) return [...list];
+  const out = [...list];
+  [out[index], out[j]] = [out[j], out[index]];
+  return out;
+}
+
 export function maxBarsInSection(s: Section): number {
   let n = 0;
   for (const it of s.items) {

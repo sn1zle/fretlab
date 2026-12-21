@@ -327,6 +327,30 @@
 
 /* Print: only the dedicated sheets */
 .sb-print-root { display: none; }
+/* Off-screen measuring of A4 halves (print set) */
+.sb-measure { position: fixed; left: -10000px; top: 0; visibility: hidden; pointer-events: none; }
+/* A4 landscape 2-up (v58): two A5 portrait halves per sheet */
+.sb-a4-sheet {
+  width: 297mm;
+  height: 209.5mm;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  overflow: hidden;
+  background: #fff;
+  break-after: page;
+  page-break-after: always;
+  break-inside: avoid;
+}
+.sb-a4-sheet:last-child { break-after: auto; page-break-after: auto; }
+.sb-a4-slot {
+  box-sizing: border-box;
+  height: 209.5mm;
+  padding: 7mm 8mm;
+  overflow: hidden;
+  min-width: 0;
+}
+.sb-a4-sheet--cut .sb-a4-slot:first-child { border-right: 0.4pt dashed #d4d4d8; }
+.sb-a4-slot .sb-sec { break-inside: auto; page-break-inside: auto; }
 
 @media print {
   html, body { background: #fff !important; color: #000 !important; }

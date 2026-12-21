@@ -2,6 +2,7 @@ import {
   ArrowLeft,
   Check,
   ChevronDown,
+  ChevronUp,
   Copy,
   FileText,
   Minus,
@@ -18,6 +19,9 @@ import { flushSync } from 'react-dom';
 import { ChartView, type ChartDensity } from '../components/ChartView';
 import {
   createSong,
+  moveInList,
+  pairTwoUp,
+  twoUpPageCount,
   diatonicChords,
   DYN_LABEL,
   DYN_ORDER,
@@ -64,6 +68,30 @@ const DENSITY_KEY = 'songsponge:songbook:density';
 const MM = 96 / 25.4;
 const PAPER_W = 148 * MM;
 const PAGE_CONTENT_H = (210 - 14) * MM;
+/** A4 landscape 2-up: each half is an A5 slot (148.5 × 209.5 mm) with 7 × 8 mm padding. */
+const A4_SLOT_W = (148.5 - 16) * MM;
+const A4_SLOT_H = (209.5 - 14) * MM;
+const CUTLINE_KEY = 'songsponge:songbook:cutline';
+
+/** Off-screen measurement of a song in an A4 half; reports the shrink factor needed to fit one slot. */
+function FitMeasure({ song, density, onFit }: { song: Song; density: ChartDensity; onFit: (id: string, scale: number) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const parsed = useMemo(() => parseStructure(song.structure), [song.structure]);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => onFit(song.id, Math.min(1, A4_SLOT_H / Math.max(1, el.offsetHeight)));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [song.id, onFit]);
+  return (
+    <div ref={ref} style={{ width: A4_SLOT_W }}>
+      <ChartView title={song.title} songKey={song.key} bpm={song.bpm} parsed={parsed} variant="paper" density={density} />
+    </div>
+  );
+}
 
 function Btn({
   children,
@@ -188,6 +216,18 @@ export function SongbookPage({ onNavigateHome }: { onNavigateHome: () => void })
   const [undo, setUndo] = useState<{ songId: string; before: string; after: string } | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [printScope, setPrintScope] = useState<'current' | 'all'>('current');
+  const [printMode, setPrintMode] = useState<'a5' | 'a4'>('a5');
+  const [setOpen, setSetOpen] = useState(false);
+  const [setOrder, setSetOrder] = useState<string[]>([]);
+  const [setOff, setSetOff] = useState<Record<string, boolean>>({});
+  const [fits, setFits] = useState<Record<string, number>>({});
+  const [cutLine, setCutLine] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(CUTLINE_KEY) !== 'off';
+    } catch {
+      return true;
+    }
+  });
   const [density, setDensity] = useState<ChartDensity>(() => {
     try {
       return localStorage.getItem(DENSITY_KEY) === 'ultra' ? 'ultra' : 'compact';
@@ -361,16 +401,55 @@ export function SongbookPage({ onNavigateHome }: { onNavigateHome: () => void })
   };
 
   const print = (scope: 'current' | 'all') => {
-    flushSync(() => setPrintScope(scope));
+    flushSync(() => {
+      setPrintScope(scope);
+      setPrintMode('a5');
+    });
     window.print();
   };
+
+  // ── Print set: several songs on A4 landscape, 2 A5 songs per sheet ──
+  const openPrintSet = () => {
+    const ids = songs.map((s) => s.id);
+    setSetOrder((prev) => [...prev.filter((id) => ids.includes(id)), ...ids.filter((id) => !prev.includes(id))]);
+    setSetOpen(true);
+  };
+  const setSongs_ = setOrder.map((id) => songs.find((s) => s.id === id)).filter((s): s is Song => !!s);
+  const setSelected = setSongs_.filter((s) => !setOff[s.id]);
+  const onFit = useCallback((id: string, scale: number) => {
+    setFits((prev) => (Math.abs((prev[id] ?? 1) - scale) < 0.005 ? prev : { ...prev, [id]: scale }));
+  }, []);
+  const toggleCut = () => {
+    const next = !cutLine;
+    setCutLine(next);
+    try {
+      localStorage.setItem(CUTLINE_KEY, next ? 'on' : 'off');
+    } catch {
+      /* ignore */
+    }
+  };
+  const printA4 = () => {
+    if (!setSelected.length) return;
+    const done = () => setPrintMode('a5');
+    window.addEventListener('afterprint', done, { once: true });
+    flushSync(() => setPrintMode('a4'));
+    window.print();
+  };
+  useEffect(() => {
+    if (!setOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSetOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [setOpen]);
 
   const canUndo = !!(song && undo && undo.songId === song.id && song.structure === undo.after);
   const printSongs = printScope === 'all' ? songs : song ? [song] : [];
 
   return (
     <>
-      <style>{'@page { size: A5 portrait; margin: 7mm 8mm; }'}</style>
+      <style>{printMode === 'a4' ? '@page { size: A4 landscape; margin: 0; }' : '@page { size: A5 portrait; margin: 7mm 8mm; }'}</style>
 
       <div className="sb-app min-h-screen bg-[#0c0e12] text-zinc-100 py-5 sm:py-7 px-3 sm:px-6">
         <div className="max-w-7xl w-full mx-auto">
@@ -399,6 +478,10 @@ export function SongbookPage({ onNavigateHome }: { onNavigateHome: () => void })
               <Btn onClick={() => print('current')} title="Print current song on A5" disabled={!song}>
                 <Printer className="w-3.5 h-3.5" />
                 <span>Print A5</span>
+              </Btn>
+              <Btn onClick={openPrintSet} title="Print several songs on A4 landscape, 2 per page" disabled={!songs.length}>
+                <Printer className="w-3.5 h-3.5" />
+                <span>Print A4 (2-up)</span>
               </Btn>
             </div>
           </header>
@@ -788,12 +871,107 @@ export function SongbookPage({ onNavigateHome }: { onNavigateHome: () => void })
         </div>
       )}
 
-      <div className="sb-print-root" aria-hidden>
-        {printSongs.map((s) => (
-          <div key={s.id} className="sb-print-sheet">
-            <ChartView title={s.title} songKey={s.key} bpm={s.bpm} parsed={parseStructure(s.structure)} variant="paper" density={density} />
+      {setOpen && (
+        <div className="sb-modal fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/80 backdrop-blur-sm p-3" role="dialog" aria-label="Print set">
+          <div className="w-full max-w-lg max-h-[90vh] flex flex-col rounded-xl bg-[#0c0e12] border border-zinc-800">
+            <div className="flex items-center gap-2 px-4 py-3 border-b border-zinc-800">
+              <span className="text-sm font-medium text-zinc-200">Print set · A4 landscape, 2 songs per page</span>
+              <Btn onClick={() => setSetOpen(false)} title="Close" className="ml-auto">
+                <X className="w-3.5 h-3.5" />
+              </Btn>
+            </div>
+            <div className="flex items-center gap-1.5 px-4 pt-3 text-xs text-zinc-500">
+              <Btn onClick={() => setSetOff({})} title="Select all songs">All</Btn>
+              <Btn onClick={() => setSetOff(Object.fromEntries(songs.map((s) => [s.id, true])))} title="Select no song">None</Btn>
+              <span className="ml-auto">Order = pairs: 1+2, 3+4, …</span>
+            </div>
+            <ul className="flex-1 overflow-auto px-4 py-2 space-y-1">
+              {setSongs_.map((s, i) => {
+                const on = !setOff[s.id];
+                const pos = on ? setSelected.indexOf(s) : -1;
+                const fit = fits[s.id] ?? 1;
+                return (
+                  <li key={s.id} className="flex items-center gap-2 h-9 px-2 rounded-md border border-zinc-800/70 bg-[#13161c]">
+                    <input
+                      type="checkbox"
+                      checked={on}
+                      onChange={() => setSetOff((prev) => ({ ...prev, [s.id]: on }))}
+                      className="accent-zinc-300 w-4 h-4"
+                      aria-label={'Print ' + (s.title || 'Untitled song')}
+                    />
+                    <span className={'flex-1 min-w-0 truncate text-sm ' + (on ? 'text-zinc-100' : 'text-zinc-500')}>
+                      {s.title.trim() || 'Untitled song'}
+                      {s.key && <span className="ml-1.5 text-xs text-zinc-500">{s.key}</span>}
+                    </span>
+                    {on && fit < 0.995 && <span className="text-[11px] text-zinc-500" title="Long song: shrunk to fit one A5 half">{Math.round(fit * 100)}%</span>}
+                    {pos >= 0 && (
+                      <span className="w-10 text-right text-[11px] text-zinc-500 tabular-nums" title="Page · half">
+                        p{Math.floor(pos / 2) + 1} {pos % 2 ? 'R' : 'L'}
+                      </span>
+                    )}
+                    <button type="button" onClick={() => setSetOrder((o) => moveInList(o, i, -1))} disabled={i === 0} className="p-1 text-zinc-500 hover:text-zinc-200 disabled:opacity-30" aria-label="Move up">
+                      <ChevronUp className="w-3.5 h-3.5" />
+                    </button>
+                    <button type="button" onClick={() => setSetOrder((o) => moveInList(o, i, 1))} disabled={i === setSongs_.length - 1} className="p-1 text-zinc-500 hover:text-zinc-200 disabled:opacity-30" aria-label="Move down">
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="flex flex-wrap items-center gap-2 px-4 py-3 border-t border-zinc-800">
+              <Segmented
+                value={density}
+                onChange={setDensity}
+                options={[
+                  { value: 'compact', label: 'Compact' },
+                  { value: 'ultra', label: 'Ultra' },
+                ]}
+              />
+              <label className="inline-flex items-center gap-1.5 text-xs text-zinc-400 cursor-pointer">
+                <input type="checkbox" checked={cutLine} onChange={toggleCut} className="accent-zinc-300 w-3.5 h-3.5" />
+                Cut line
+              </label>
+              <span className="text-xs text-zinc-500 tabular-nums">
+                {setSelected.length} {setSelected.length === 1 ? 'song' : 'songs'} · {twoUpPageCount(setSelected.length)} A4 {twoUpPageCount(setSelected.length) === 1 ? 'page' : 'pages'}
+              </span>
+              <Btn onClick={printA4} title="Print A4 (2-up)" disabled={!setSelected.length} className="ml-auto !bg-zinc-200 !text-zinc-900 !border-zinc-200 hover:!bg-white">
+                <Printer className="w-3.5 h-3.5" />
+                Print A4 (2-up)
+              </Btn>
+            </div>
           </div>
-        ))}
+          <div className="sb-measure" aria-hidden>
+            {setSelected.map((s) => (
+              <FitMeasure key={s.id + density} song={s} density={density} onFit={onFit} />
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className={'sb-print-root' + (printMode === 'a4' ? ' sb-print-root--a4' : '')} aria-hidden>
+        {printMode === 'a4'
+          ? pairTwoUp(setSelected).map(([a, b], i) => (
+              <div key={i} className={'sb-a4-sheet' + (cutLine ? ' sb-a4-sheet--cut' : '')}>
+                {[a, b].map((s, j) => {
+                  const z = s ? (fits[s.id] ?? 1) : 1;
+                  return (
+                    <div key={j} className="sb-a4-slot">
+                      {s && (
+                        <div style={z < 0.995 ? { zoom: z, width: 100 / z + '%' } : undefined}>
+                          <ChartView title={s.title} songKey={s.key} bpm={s.bpm} parsed={parseStructure(s.structure)} variant="paper" density={density} />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ))
+          : printSongs.map((s) => (
+              <div key={s.id} className="sb-print-sheet">
+                <ChartView title={s.title} songKey={s.key} bpm={s.bpm} parsed={parseStructure(s.structure)} variant="paper" density={density} />
+              </div>
+            ))}
       </div>
     </>
   );
