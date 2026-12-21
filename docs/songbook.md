@@ -1,4 +1,4 @@
-# Songbook (v47–v50)
+# Songbook (v47–v51)
 
 Route: `#/songbook`. Rough song-structure cheat sheets for gigs and rehearsals.
 Code: `src/data/songbook.ts` (pure engine), `src/pages/SongbookPage.tsx` (UI), `src/components/ChartView.tsx` (chart renderer for screen, A5 preview and print), `src/pages/songbook.css` (chart + print CSS).
@@ -41,19 +41,24 @@ Tests: `npx tsx scripts/songbookTest.ts`.
 - Toolbar **/ hold** inserts `/` with the chord-chip rules (right after a chord → same bar).
 - Since v49 all chords in a bar render at the same normal size (no shrinking for 2–4 chords). Holds give long chords room (`| Em7 / A7sus4 / |` fits on A5).
 
-## Dynamics
+## Dynamics (v51: colour + typography)
 
-| Meaning | Section (inside `[...]`) | Chord (suffix) | Rendered |
+Four markings, for a whole section or a single chord. The chart (screen and colour A5 print) shows **no symbols** on chords; colour + bold/italic carry the meaning.
+
+| Marking | Section (inside `[...]`) | Chord (suffix) | Chart (screen / A5 paper) |
 |---|---|---|---|
-| Hit beat 1, let ring | `ring` / `◇` | `◇` `*` `(ring)` | ◇ |
-| Soft / light / muted | `soft` / `p` | `(p)` `(soft)` | italic + p |
-| Build up | `build` / `↗` | `↗` `(build)` | ↗ |
-| Play hard | `hard` / `!!` | `!!` (`!` = accent) `(hard)` | bold + !! |
-| Stop / break | `stop` / `✕` | `✕` (or a bare `✕` / `STOP` / `NC` token) | ✕ |
+| Normal | (none) | (none) | zinc-100 / `#111`, weight 600 |
+| Ring (hit beat 1, let ring) | `ring` / `◇` | `◇` `*` `(ring)` | italic, cyan `#38bdf8` / `#0284c7`, thin rounded cyan border |
+| Soft | `soft` / `p` | `(p)` `(soft)` | italic, slate `#94a3b8` / `#475569` |
+| Hard | `hard` / `!!` | `!!` `(hard)` (`!` accent = same style) | weight 800, red `#f87171` / `#dc2626` |
+| Stop / break | `stop` / `✕` | `✕` suffix, or a bare `✕` / `STOP` / `NC` token | muted grey `✕` / `N.C.` |
 
-Section form: `[Refrain · hard]` (also `[Refrain !!]`, `[Intro - ring]`). Aliases: heavy/loud/f → hard, quiet/pp/leise → soft, cresc → build, break → stop.
-Chart: section dynamic = pill next to the name + left border (dashed thin = ring/soft, medium = build, thick solid = hard, double = stop). The legend at the bottom lists only the symbols the song uses.
-Toolbar: "Section" buttons toggle the dynamic on the section header at/above the cursor; "Chord" buttons toggle the suffix on the chord at the cursor.
+- Section form: `[Refrain · hard]` (also `[Refrain !!]`, `[Intro - ring]`). Aliases: heavy/loud/f → hard, quiet/pp/leise → soft, break → stop.
+- Section: coloured left border (thin cyan ring, thin slate soft, thick red hard, grey double stop), a coloured word label next to the name, and the section's style is inherited by every chord in it that has no own marking (CSS `.sb-sec--X .sb-chord--plain`). A chord's own marking wins (precedence hard > ring > soft).
+- Legend at the bottom (only if used) shows the styled words: *Ring* (cyan box), *Soft*, **Hard**, ✕ Stop.
+- Print keeps colours (`print-color-adjust: exact`).
+- Toolbar: "Section" buttons Ring / Soft / Hard / ✕ Stop toggle the header at/above the cursor; "Chord" buttons toggle `◇` / `(p)` / `!!` / `✕` on the chord at the cursor. Buttons are styled like the chart.
+- **Build was removed in v51.** Legacy `↗` / `(build)` suffixes and `[X · build]` headers still parse (stripped, no styling) so old songs don't break.
 
 ## Transpose
 

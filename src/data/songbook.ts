@@ -20,6 +20,9 @@ export const SONGBOOK_STORAGE_KEY = 'songsponge:songbook:v1';
 export const SONGBOOK_SELECTED_KEY = 'songsponge:songbook:selected';
 
 export const EXAMPLE_STRUCTURE = [
+  '[Intro · ring]',
+  '| Bm | G | D | A |',
+  '',
   '[Strophe · soft]',
   '| Bm | D | A | E |',
   '| Am | G | C | F |',
@@ -227,25 +230,26 @@ export function semitonesBetween(fromKey: string, toKey: string): number {
 
 // ───────────────────────── Chord tokens ─────────────────────────
 
-export type Dyn = 'ring' | 'soft' | 'build' | 'hard' | 'stop';
-export type ChordMark = 'ring' | 'soft' | 'build' | 'accent' | 'hard' | 'stop';
+export type Dyn = 'ring' | 'soft' | 'hard' | 'stop';
+export type ChordMark = 'ring' | 'soft' | 'accent' | 'hard' | 'stop';
 
-export const DYN_ORDER: Dyn[] = ['ring', 'soft', 'build', 'hard', 'stop'];
-export const DYN_SYMBOL: Record<Dyn, string> = { ring: '◇', soft: 'p', build: '↗', hard: '!!', stop: '✕' };
+export const DYN_ORDER: Dyn[] = ['ring', 'soft', 'hard', 'stop'];
+/** Editor shorthand symbols (the chart shows colours/typography instead, v51). */
+export const DYN_SYMBOL: Record<Dyn, string> = { ring: '◇', soft: 'p', hard: '!!', stop: '✕' };
 export const DYN_LABEL: Record<Dyn, string> = {
   ring: 'Hit beat 1, let ring',
   soft: 'Soft / light',
-  build: 'Build up',
   hard: 'Play hard',
   stop: 'Stop / break',
 };
 /** Suffix written into the text when a chord mark is applied from the toolbar. */
-export const CHORD_MARK_SUFFIX: Record<Dyn, string> = { ring: '◇', soft: '(p)', build: '↗', hard: '!!', stop: '✕' };
+export const CHORD_MARK_SUFFIX: Record<Dyn, string> = { ring: '◇', soft: '(p)', hard: '!!', stop: '✕' };
 
-const MARK_SUFFIXES: [string, ChordMark][] = [
+/** null = legacy marker (v47–v50 "build"): stripped from the chord, no styling. */
+const MARK_SUFFIXES: [string, ChordMark | null][] = [
   ['(ring)', 'ring'],
   ['(soft)', 'soft'],
-  ['(build)', 'build'],
+  ['(build)', null],
   ['(hard)', 'hard'],
   ['(stop)', 'stop'],
   ['(p)', 'soft'],
@@ -253,7 +257,7 @@ const MARK_SUFFIXES: [string, ChordMark][] = [
   ['◇', 'ring'],
   ['◆', 'ring'],
   ['*', 'ring'],
-  ['↗', 'build'],
+  ['↗', null],
   ['✕', 'stop'],
   ['×', 'stop'],
   ['!', 'accent'],
@@ -269,7 +273,7 @@ export function splitMarks(token: string): { core: string; suffix: string; marks
     for (const [suf, mark] of MARK_SUFFIXES) {
       if (core.length > suf.length && core.endsWith(suf)) {
         core = core.slice(0, -suf.length);
-        marks.unshift(mark);
+        if (mark) marks.unshift(mark);
         changed = true;
         break;
       }
@@ -317,7 +321,7 @@ export function parseToken(raw: string): Token {
   if (marks.length && STOP_WORDS.has(core)) return { kind: 'stop', raw };
   if (parseChord(core)) return { kind: 'chord', raw, chord: core, marks };
   const only = MARK_SUFFIXES.find(([s]) => s === raw);
-  if (only) return { kind: 'mark', raw, marks: [only[1]] };
+  if (only) return { kind: 'mark', raw, marks: only[1] ? [only[1]] : [] };
   if (raw === HOLD_TOKEN) return { kind: 'hold', raw };
   if (REST_TOKENS.has(raw)) return { kind: 'rest', raw };
   if (SYMBOL_TOKENS.has(raw)) return { kind: 'symbol', raw };
@@ -412,7 +416,6 @@ const AS_ABOVE_RE = /\(?\s*(?:as above|wie oben)\s*\)?/i;
 const DYN_ALIASES: Record<string, Dyn> = {
   ring: 'ring', '◇': 'ring', '◆': 'ring', '*': 'ring', 'let ring': 'ring', diamond: 'ring',
   soft: 'soft', p: 'soft', pp: 'soft', quiet: 'soft', leise: 'soft', mute: 'soft', muted: 'soft',
-  build: 'build', '↗': 'build', cresc: 'build', crescendo: 'build', 'build up': 'build',
   hard: 'hard', '!!': 'hard', '!': 'hard', heavy: 'hard', loud: 'hard', f: 'hard', ff: 'hard', laut: 'hard',
   stop: 'stop', '✕': 'stop', '×': 'stop', break: 'stop', stops: 'stop',
 };
@@ -434,8 +437,13 @@ export interface HeaderInfo {
 }
 
 /** "Strophe · soft" → { name: 'Strophe', dynamic: 'soft' } (also "Refrain !!", "Intro - ring"). */
+const LEGACY_DYN = new Set(['build', '↗', 'cresc', 'crescendo', 'build up']);
+
 export function parseHeaderInner(inner: string): HeaderInfo {
   const trimmed = inner.trim();
+  // legacy "build" (removed in v51): strip it from the name, no dynamic
+  const lm = /^(.*?)(?:\s*[·•|]\s*|[\s:\-–,]+)(\S+|build up)$/.exec(trimmed);
+  if (lm && lm[1].trim() && LEGACY_DYN.has(lm[2].toLowerCase())) return { name: lm[1].trim(), dynamic: null };
   const parts = trimmed.split(/\s*[·•|]\s*/);
   if (parts.length > 1) {
     const d = parseDyn(parts[parts.length - 1]);
@@ -948,7 +956,7 @@ export function toggleChordMark(text: string, caret: number, dyn: Dyn): EditResu
       const { core, marks } = splitMarks(tok);
       const want: ChordMark[] = dyn === 'hard' ? ['hard', 'accent'] : [dyn];
       const has = marks.some((m) => want.includes(m));
-      const kept = splitMarksRaw(tok).filter((m) => !want.includes(m.mark));
+      const kept = splitMarksRaw(tok).filter((m) => !(m.mark && want.includes(m.mark)));
       const next = core + kept.map((m) => m.raw).join('') + (has ? '' : suffix);
       return { text: text.slice(0, s) + next + text.slice(e), caret: s + next.length };
     }
@@ -957,9 +965,9 @@ export function toggleChordMark(text: string, caret: number, dyn: Dyn): EditResu
   return { text: text.slice(0, caret) + ins + text.slice(caret), caret: caret + ins.length };
 }
 
-function splitMarksRaw(token: string): { raw: string; mark: ChordMark }[] {
+function splitMarksRaw(token: string): { raw: string; mark: ChordMark | null }[] {
   let core = token;
-  const out: { raw: string; mark: ChordMark }[] = [];
+  const out: { raw: string; mark: ChordMark | null }[] = [];
   let changed = true;
   while (changed && core.length > 0) {
     changed = false;

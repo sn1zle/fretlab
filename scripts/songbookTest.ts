@@ -25,6 +25,7 @@ import {
   loadSongs,
   SONGBOOK_STORAGE_KEY,
   EXAMPLE_STRUCTURE,
+  DYN_ORDER,
   semitonesBetween,
   type BarLine,
 } from '../src/data/songbook.ts';
@@ -98,7 +99,7 @@ eq('C#m in A -> F: Am', transposeChord('C#m', -4, 'A', 'F'), 'Am');
 eq('dynamics kept: Bm◇', transposeChord('Bm◇', 2, 'D', 'E'), 'C#m◇');
 eq('dynamics kept: C!!', transposeChord('C!!', 2, 'C', 'D'), 'D!!');
 eq('dynamics kept: Am(p)', transposeChord('Am(p)', 2, 'C', 'D'), 'Bm(p)');
-eq('dynamics kept: G↗', transposeChord('G↗', 2, 'G', 'A'), 'A↗');
+eq('legacy build suffix still transposes: G↗', transposeChord('G↗', 2, 'G', 'A'), 'A↗');
 eq('dynamics kept: D/F#*', transposeChord('D/F#*', 2, 'D', 'E'), 'E/G#*');
 eq('dynamics kept: F✕', transposeChord('F✕', 2, 'C', 'D'), 'G✕');
 for (const t of ['NC', 'N.C.', 'x', '%', '-', '✕', 'STOP', '2x', 'Bridge', 'Coda', '(p)', '!!', '◇']) {
@@ -133,17 +134,19 @@ console.log('=== Parser ===');
   eq('header dyn !!', parseHeaderInner('Refrain !!'), { name: 'Refrain', dynamic: 'hard' });
   eq('header dyn ◇', parseHeaderInner('Intro ◇'), { name: 'Intro', dynamic: 'ring' });
   eq('header dyn p', parseHeaderInner('Strophe · p'), { name: 'Strophe', dynamic: 'soft' });
-  eq('header dyn ↗', parseHeaderInner('Pre-Chorus ↗'), { name: 'Pre-Chorus', dynamic: 'build' });
+  eq('legacy header ↗ -> no dynamic, name clean', parseHeaderInner('Pre-Chorus ↗'), { name: 'Pre-Chorus', dynamic: null });
+  eq('legacy header · build -> no dynamic', parseHeaderInner('Pre-Chorus · build'), { name: 'Pre-Chorus', dynamic: null });
+  eq('build is no longer a dynamic', parseHeaderInner('Bridge build').dynamic, null);
   eq('header dyn ✕', parseHeaderInner('Bridge · ✕'), { name: 'Bridge', dynamic: 'stop' });
   eq('header without dyn', parseHeaderInner('Pre-Chorus'), { name: 'Pre-Chorus', dynamic: null });
   eq('header "Strophe 2" keeps name', parseHeaderInner('Strophe 2'), { name: 'Strophe 2', dynamic: null });
   const p = parseStructure(EXAMPLE_STRUCTURE);
-  eq('example: 4 sections', p.sections.length, 4);
-  eq('example: names', p.sections.map((s) => s.name + '/' + s.dynamic), ['Strophe/soft', 'Refrain/hard', 'Strophe/soft', 'Refrain/hard']);
-  const l = p.sections[1].items[0] as BarLine;
+  eq('example: 5 sections', p.sections.length, 5);
+  eq('example: names', p.sections.map((s) => s.name + '/' + s.dynamic), ['Intro/ring', 'Strophe/soft', 'Refrain/hard', 'Strophe/soft', 'Refrain/hard']);
+  const l = p.sections[2].items[0] as BarLine;
   eq('refrain line repeat 2', l.repeat, 2);
   eq('refrain line bars', l.bars.map((b) => b.raw), ['C', 'G', 'Am', 'F']);
-  const last = p.sections[3].items[2] as BarLine;
+  const last = p.sections[4].items[2] as BarLine;
   eq('chord marks parsed', last.bars.map((b) => b.tokens[0].kind === 'chord' ? b.tokens[0].marks : []), [['ring'], ['ring'], ['ring'], ['stop']]);
   eq('token C!!', parseToken('C!!'), { kind: 'chord', raw: 'C!!', chord: 'C', marks: ['hard'] });
   eq('token C!', parseToken('C!').kind === 'chord' && parseToken('C!'), { kind: 'chord', raw: 'C!', chord: 'C', marks: ['accent'] });
@@ -201,7 +204,7 @@ console.log('=== Simplify ===');
   const consecAbove = simplifyStructure('[Refrain]\n| C | G |\n\n[Bridge]\n| Em |\n\n[Refrain]\n| C | G |\n\n[Refrain]\n| C | G |');
   eq('consecutive later copies -> as above 2x', consecAbove.text, '[Refrain]\n| C | G |\n\n[Bridge]\n| Em |\n\n[Refrain] (as above) 2x');
   const ex = simplifyStructure(EXAMPLE_STRUCTURE);
-  eq('example song simplify', ex.text, '[Strophe · soft]\n| Bm | D | A | E |\n| Am | G | C | F |\n\n[Refrain · hard]\n| C | G | Am | F | 2x\n\n[Strophe · soft] (as above)\n\n[Refrain · hard]\n| C | G | Am | F | 2x\n| C◇ | G◇ | Am◇ | F✕ |');
+  eq('example song simplify', ex.text, '[Intro · ring]\n| Bm | G | D | A |\n\n[Strophe · soft]\n| Bm | D | A | E |\n| Am | G | C | F |\n\n[Refrain · hard]\n| C | G | Am | F | 2x\n\n[Strophe · soft] (as above)\n\n[Refrain · hard]\n| C | G | Am | F | 2x\n| C◇ | G◇ | Am◇ | F✕ |');
   eq('example message', ex.message, 'Collapsed 1 repeated line, 1 section → as above');
   const david = '[Strophe]\n| Bm | D | A | E |\n| Am | G | C | F |\n\n[Refrain]\n| C | G | Am | F | 2x';
   const dv = simplifyStructure(david);
@@ -241,8 +244,8 @@ console.log('=== Editor helpers ===');
   eq('section dyn set', d?.text, '[Refrain · hard]\n| C | G |');
   d = setSectionDynamic(d!.text, 3, 'hard');
   eq('section dyn toggled off', d?.text, '[Refrain]\n| C | G |');
-  d = setSectionDynamic('[Refrain · soft] 2x\n| C |', 20, 'build');
-  eq('section dyn replaced, repeat kept', d?.text, '[Refrain · build] 2x\n| C |');
+  d = setSectionDynamic('[Refrain · soft] 2x\n| C |', 20, 'ring');
+  eq('section dyn replaced, repeat kept', d?.text, '[Refrain · ring] 2x\n| C |');
   eq('no header -> null', setSectionDynamic('| C |', 2, 'hard'), null);
   let m = toggleChordMark('| C | G |', 3, 'ring');
   eq('chord ring', m.text, '| C◇ | G |');
@@ -366,6 +369,25 @@ console.log('=== Beat groups (render) ===');
     const toks = parseBarLine(l)!.bars[0].tokens;
     return groupBarBeats(toks).reduce((a, x) => a + x.span, 0) === toks.length;
   }));
+}
+
+console.log('=== Dynamics set (v51) ===');
+{
+  eq('DYN_ORDER is ring/soft/hard/stop', DYN_ORDER, ['ring', 'soft', 'hard', 'stop']);
+  eq('section aliases', ['ring', '◇', 'soft', 'p', 'hard', '!!', 'heavy', 'stop', '✕', 'break'].map((x) => parseHeaderInner('Refrain · ' + x).dynamic), ['ring', 'ring', 'soft', 'soft', 'hard', 'hard', 'hard', 'stop', 'stop', 'stop']);
+  const marks = (tok: string) => { const x = parseToken(tok); return x.kind === 'chord' ? x.marks : x.kind; };
+  eq('Bm◇ / Bm(ring)', [marks('Bm◇'), marks('Bm(ring)')], [['ring'], ['ring']]);
+  eq('Am(p) / Am(soft)', [marks('Am(p)'), marks('Am(soft)')], [['soft'], ['soft']]);
+  eq('C!! / C(hard) / C!', [marks('C!!'), marks('C(hard)'), marks('C!')], [['hard'], ['hard'], ['accent']]);
+  eq('F✕', marks('F✕'), ['stop']);
+  eq('legacy G↗ = plain chord', marks('G↗'), []);
+  eq('legacy G(build) = plain chord', marks('G(build)'), []);
+  eq('STOP / NC = stop', [parseToken('STOP').kind, parseToken('NC').kind], ['stop', 'stop']);
+  eq('used dynamics: accent counts as hard', [...usedDynamics(parseStructure('| C! | G↗ |'))], ['hard']);
+  eq('toggle hard on C(hard) removes it', toggleChordMark('| C(hard) |', 3, 'hard').text, '| C |');
+  eq('toggle ring adds ◇', toggleChordMark('| Am |', 3, 'ring').text, '| Am◇ |');
+  eq('toggle soft adds (p)', toggleChordMark('| Am |', 3, 'soft').text, '| Am(p) |');
+  check('example has no build', !/build|↗/.test(EXAMPLE_STRUCTURE));
 }
 
 console.log('=== Storage ===');

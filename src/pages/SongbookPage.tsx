@@ -21,7 +21,6 @@ import {
   diatonicChords,
   DYN_LABEL,
   DYN_ORDER,
-  DYN_SYMBOL,
   insertChord,
   insertEmptyBar,
   insertSection,
@@ -44,6 +43,15 @@ import {
   type Song,
 } from '../data/songbook';
 import './songbook.css';
+
+const DYN_WORD: Record<Dyn, string> = { ring: 'Ring', soft: 'Soft', hard: 'Hard', stop: '✕ Stop' };
+/** Toolbar buttons preview the chart language (v51). */
+const DYN_BTN: Record<Dyn, string> = {
+  ring: 'italic !text-[#38bdf8] !border-[#38bdf8]/40',
+  soft: 'italic !text-[#94a3b8]',
+  hard: '!font-extrabold !text-[#f87171]',
+  stop: '!text-zinc-400',
+};
 
 const SECTION_TEMPLATES = ['Intro', 'Strophe', 'Pre-Chorus', 'Refrain', 'Bridge', 'Solo', 'Outro'];
 const DENSITY_KEY = 'songsponge:songbook:density';
@@ -586,10 +594,9 @@ export function SongbookPage({ onNavigateHome }: { onNavigateHome: () => void })
                         key={'s' + d}
                         onClick={() => applyEdit(setSectionDynamic(song.structure, caret(), d), 'Add a [Section] first')}
                         title={'Whole section: ' + DYN_LABEL[d]}
-                        className="min-w-[2.75rem]"
+                        className={'min-w-[3.25rem] ' + DYN_BTN[d]}
                       >
-                        <b className="font-bold">{DYN_SYMBOL[d]}</b>
-                        <span className="text-zinc-500">{d}</span>
+                        {DYN_WORD[d]}
                       </Btn>
                     ))}
                     <Sep />
@@ -599,9 +606,9 @@ export function SongbookPage({ onNavigateHome }: { onNavigateHome: () => void })
                         key={'c' + d}
                         onClick={() => applyEdit(toggleChordMark(song.structure, caret(), d))}
                         title={'Chord at cursor: ' + DYN_LABEL[d]}
-                        className="w-8 font-bold"
+                        className={'min-w-[2.25rem] font-mono ' + DYN_BTN[d]}
                       >
-                        {DYN_SYMBOL[d]}
+                        {d === 'stop' ? 'C✕' : 'C'}
                       </Btn>
                     ))}
                     <div className="flex items-center gap-1.5 ml-auto">
@@ -619,8 +626,9 @@ export function SongbookPage({ onNavigateHome }: { onNavigateHome: () => void })
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[11px] text-zinc-500">
                     <span>
-                      ◇ ring · p soft · ↗ build · !! hard · ✕ stop — section <code className="text-zinc-400">[Refrain · hard]</code>, chord{' '}
-                      <code className="text-zinc-400">C!! Am(p) G◇</code>, repeat <code className="text-zinc-400">2x</code>, empty bar{' '}
+                      <span className="italic text-[#38bdf8]">ring</span> · <span className="italic text-[#94a3b8]">soft</span> ·{' '}
+                      <span className="font-extrabold text-[#f87171]">hard</span> · <span className="text-zinc-400">✕ stop</span> — section{' '}
+                      <code className="text-zinc-400">[Refrain · hard]</code>, chord <code className="text-zinc-400">G◇ Am(p) C!! F✕</code>, repeat <code className="text-zinc-400">2x</code>, empty bar{' '}
                       <code className="text-zinc-400">| - |</code>, 2 chords in a bar <code className="text-zinc-400">| C G |</code>, hold a beat{' '}
                       <code className="text-zinc-400">| Bm / D C |</code>
                     </span>

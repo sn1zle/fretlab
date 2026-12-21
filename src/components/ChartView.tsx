@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react';
 import {
-  DYN_SYMBOL,
   DYN_ORDER,
   groupBarBeats,
   isEmptyBar,
   maxBarsInSection,
   usedDynamics,
   type BarLine,
+  type ChordMark,
+  type Dyn,
   type ParsedSong,
   type Section,
   type TextLine,
@@ -15,24 +16,31 @@ import {
 
 export type ChartDensity = 'compact' | 'ultra';
 
+function chordDyn(marks: ChordMark[]): 'ring' | 'soft' | 'hard' | null {
+  if (marks.includes('hard') || marks.includes('accent')) return 'hard';
+  if (marks.includes('ring')) return 'ring';
+  if (marks.includes('soft')) return 'soft';
+  return null;
+}
+
+const LEGEND: Record<Dyn, ReactNode> = {
+  ring: <span className="sb-chord sb-dyn-ring">Ring</span>,
+  soft: <span className="sb-chord sb-dyn-soft">Soft</span>,
+  hard: <span className="sb-chord sb-dyn-hard">Hard</span>,
+  stop: <span className="sb-legend-stop">✕ Stop</span>,
+};
+
 function renderToken(t: Token, i: number): ReactNode {
   switch (t.kind) {
     case 'chord': {
-      const hard = t.marks.includes('hard');
-      const accent = t.marks.includes('accent');
-      const soft = t.marks.includes('soft');
-      const cls = 'sb-chord' + (hard || accent ? ' sb-chord--hard' : '') + (soft ? ' sb-chord--soft' : '');
+      // v51: colour + typography instead of symbols. Own mark wins; otherwise the
+      // chord inherits the section dynamic via CSS (.sb-sec--X .sb-chord--plain).
+      const dyn = chordDyn(t.marks);
+      const stop = t.marks.includes('stop');
       return (
-        <span key={i} className={cls}>
+        <span key={i} className={'sb-chord ' + (dyn ? 'sb-dyn-' + dyn : 'sb-chord--plain')}>
           {t.chord}
-          {t.marks.map((m, j) => {
-            const sym = m === 'accent' ? '!' : m === 'hard' ? '!!' : DYN_SYMBOL[m];
-            return (
-              <span key={j} className={'sb-mk' + (m === 'soft' ? ' sb-mk--soft' : '')}>
-                {sym}
-              </span>
-            );
-          })}
+          {stop && <span className="sb-mk-stop">✕</span>}
         </span>
       );
     }
@@ -42,12 +50,14 @@ function renderToken(t: Token, i: number): ReactNode {
           {/^n\.?c\.?$/i.test(t.raw) ? 'N.C.' : '✕'}
         </span>
       );
-    case 'mark':
-      return (
+    case 'mark': {
+      // a bare marker without a chord: only a stop is drawn
+      return t.marks.includes('stop') ? (
         <span key={i} className="sb-stop">
-          {t.marks.map((m) => (m === 'accent' ? '!' : DYN_SYMBOL[m])).join('')}
+          ✕
         </span>
-      );
+      ) : null;
+    }
     case 'hold':
       return null; // holds are rendered as beat spans (groupBarBeats), never as "/"
     case 'rest':
@@ -113,8 +123,6 @@ function Line({ line, inBlock }: { line: BarLine | TextLine; inBlock?: boolean }
   );
 }
 
-const DYN_WORD: Record<string, string> = { ring: 'ring', soft: 'soft', build: 'build', hard: 'hard', stop: 'stop' };
-
 function SectionView({ s }: { s: Section }) {
   const bars = Math.max(1, maxBarsInSection(s));
   return (
@@ -126,10 +134,7 @@ function SectionView({ s }: { s: Section }) {
         <div className="sb-sec-head">
           {s.header !== null && <span className="sb-sec-name">{s.name || '—'}</span>}
           {s.dynamic && (
-            <span className={'sb-pill' + (s.dynamic === 'hard' ? ' sb-pill--hard' : '')}>
-              <b>{DYN_SYMBOL[s.dynamic]}</b>
-              {DYN_WORD[s.dynamic]}
-            </span>
+            <span className={'sb-pill sb-pill--' + s.dynamic}>{s.dynamic}</span>
           )}
           {s.asAbove && <span className="sb-above">as above</span>}
           {s.repeat > 1 && <span className="sb-rep">{s.repeat}x</span>}
@@ -186,9 +191,12 @@ export function ChartView({
       )}
       {used.size > 0 && (
         <div className="sb-legend">
-          {DYN_ORDER.filter((d) => used.has(d))
-            .map((d) => DYN_SYMBOL[d] + ' ' + DYN_WORD[d])
-            .join(' · ')}
+          {DYN_ORDER.filter((d) => used.has(d)).map((d, k) => (
+            <span key={d}>
+              {k > 0 && <span className="sb-legend-sep"> · </span>}
+              {LEGEND[d]}
+            </span>
+          ))}
         </div>
       )}
     </div>
