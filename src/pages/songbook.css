@@ -85,6 +85,31 @@
 }
 .sb-chart--paper .sb-meta span { border-color: #000; color: #000; }
 
+/* Diatonic chords of the key with degree (v55): one compact line under the header */
+.sb-head + .sb-keychords {
+  margin-top: calc(var(--sb-sec-gap) * -1 + 0.3em);
+}
+.sb-keychords {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  gap: 0.4em;
+  margin-bottom: var(--sb-sec-gap);
+  font-size: calc(var(--sb-label-size) * 1.2);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.sb-kc { display: inline-flex; align-items: baseline; gap: 0.3em; min-width: 0; }
+.sb-kc-deg { color: var(--sb-faint); font-size: 0.85em; font-weight: 500; }
+.sb-kc-name {
+  color: var(--sb-dim);
+  font-weight: 600;
+  font-family: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
+}
+.sb-chart--paper .sb-kc-deg { color: #666; }
+.sb-chart--paper .sb-kc-name { color: #222; }
+
 .sb-sec {
   break-inside: avoid;
   page-break-inside: avoid;

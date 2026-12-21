@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import {
   DYN_ORDER,
+  diatonicChords,
   groupBarBeats,
   isEmptyBar,
   maxBarsInSection,
@@ -172,6 +173,7 @@ export function ChartView({
   density?: ChartDensity;
 }) {
   const used = usedDynamics(parsed);
+  const keyChords = songKey ? diatonicChords(songKey) : [];
   const hasContent = parsed.sections.some((s) => s.header !== null || s.items.length > 0);
   return (
     <div className={'sb-chart sb-chart--' + variant + ' sb-density-' + density}>
@@ -184,6 +186,16 @@ export function ChartView({
           </div>
         )}
       </div>
+      {keyChords.length === 7 && (
+        <div className="sb-keychords" aria-label={'Chords in ' + songKey}>
+          {keyChords.map((ch) => (
+            <span key={ch.roman} className="sb-kc">
+              <span className="sb-kc-deg">{ch.roman}</span>
+              <span className="sb-kc-name">{ch.name}</span>
+            </span>
+          ))}
+        </div>
+      )}
       {hasContent ? (
         parsed.sections.map((s, i) => <SectionView key={i} s={s} />)
       ) : (

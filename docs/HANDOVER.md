@@ -351,6 +351,7 @@ Snapshots live in `/workspace/solopath-backup/vNN`. Early folders often contain 
 | v52 | Songbook keys use common names: major `C C# D Eb E F F# G Ab A Bb B`, minor `Cm C#m Dm D#m Em Fm F#m Gm G#m Am Bbm Bm`; `normalizeKey` for legacy `Db`/`Ebm` etc.; readable diatonic spelling (no E#/B#/Cb/Fb); transposition spells diatonic notes from the target key. Fretboard key list (`musicTheory.ts`) unchanged. Backup `/workspace/solopath-backup/v42`. |
 | v53 | Songbook keys per John's rules: major `C Db D Eb E F F# G Ab A Bb B`, minor `Cm C#m Dm Ebm Em Fm F#m Gm G#m Am Bbm Bm` (v52 `C#`/`D#m` normalized on load); strict diatonic spelling + cleanup (no E#/B#/Cb/Fb/##/bb); context-aware transposition via 12-slot table per target key (`spellInKey`, root + slash bass, dim exceptions #I°/#V°). 357 songbook tests. Backup `/workspace/solopath-backup/v43`. |
 | v54 | Songbook ♭/♯ toggle next to Key (`songsponge:songbook:enharmonic`): 5 enharmonic pairs as first-class keys (Db/C#, Gb/F#, Ebm/D#m, Abm/G#m, Bbm/A#m); switching sides respells the song (`respellToTwin`); ±1 and to… follow the side. Strict diatonic spelling with single E#/B#/Cb/Fb, only ##/bb simplified. 403 songbook tests. Backup `/workspace/solopath-backup/v44`. |
+| v55 | Songbook chart + A5 print: one-line strip with the 7 diatonic chords and degrees under the header (`.sb-keychords` in ChartView/songbook.css), hidden without a key. Backup `/workspace/solopath-backup/v45`. |
 
 ---
 

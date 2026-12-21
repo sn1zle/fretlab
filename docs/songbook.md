@@ -1,4 +1,4 @@
-# Songbook (v47–v54)
+# Songbook (v47–v55)
 
 Route: `#/songbook`. Rough song-structure cheat sheets for gigs and rehearsals.
 Code: `src/data/songbook.ts` (pure engine), `src/pages/SongbookPage.tsx` (UI), `src/components/ChartView.tsx` (chart renderer for screen, A5 preview and print), `src/pages/songbook.css` (chart + print CSS).
@@ -98,3 +98,10 @@ UI: one-click **Undo** right after Simplify (until the text is edited).
 
 - **Print A5** prints the current song. **A5 Preview** shows real-size A5 pages (scaled to fit), page count, Compact / Ultra-compact, Current song / All songs (1 song per page), Print.
 - `@page { size: A5 portrait; margin: 7mm 8mm }`; in print only `.sb-print-root` is shown (app + modal hidden), black on white, sections `break-inside: avoid`, sheets `break-after: page`.
+
+## Key chords strip (v55)
+
+- When the song has a key, the chart (screen, A5 preview, print) shows the 7 diatonic chords with their degree in one compact line directly under the header: `I C#  ii D#m  iii E#m  IV F#  V G#  vi A#m  vii° B#°`.
+- `ChartView` → `.sb-keychords` / `.sb-kc-deg` / `.sb-kc-name` (degree small and faint, chord mono semi-bold, no colours). It tucks into the header gap (negative top margin), so it adds only one small text line. Hidden without a key.
+- Checked in headless Chrome for C#: no overflow on screen, A5 compact and A5 ultra (one line).
+
