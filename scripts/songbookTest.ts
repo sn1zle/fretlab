@@ -25,11 +25,16 @@ import {
   loadSongs,
   SONGBOOK_STORAGE_KEY,
   EXAMPLE_STRUCTURE,
+  MAJOR_KEYS,
+  MINOR_KEYS,
+  normalizeKey,
+  ALL_KEYS,
   DYN_ORDER,
   semitonesBetween,
   type BarLine,
 } from '../src/data/songbook.ts';
 
+const ALL_KEYS_LIST = [...ALL_KEYS];
 let fail = 0;
 let total = 0;
 const check = (name: string, ok: boolean, info?: unknown) => {
@@ -47,8 +52,10 @@ eq('Bm minor', chords('Bm'), 'i Bm, ii° C#°, III D, iv Em, v F#m, VI G, VII A'
 eq('C major', chords('C'), 'I C, ii Dm, iii Em, IV F, V G, vi Am, vii° B°');
 eq('F major (flat)', chords('F'), 'I F, ii Gm, iii Am, IV Bb, V C, vi Dm, vii° E°');
 eq('Eb major', chords('Eb'), 'I Eb, ii Fm, iii Gm, IV Ab, V Bb, vi Cm, vii° D°');
-eq('Db major', chords('Db'), 'I Db, ii Ebm, iii Fm, IV Gb, V Ab, vi Bbm, vii° C°');
-eq('F# major (E#°)', chords('F#'), 'I F#, ii G#m, iii A#m, IV B, V C#, vi D#m, vii° E#°');
+eq('C# major (readable Fm / C°)', chords('C#'), 'I C#, ii D#m, iii Fm, IV F#, V G#, vi A#m, vii° C°');
+eq('legacy Db key -> C# chords', chords('Db'), chords('C#'));
+eq('D#m minor', chords('D#m'), 'i D#m, ii° F°, III F#, iv G#m, v A#m, VI B, VII C#');
+eq('F# major (readable F°)', chords('F#'), 'I F#, ii G#m, iii A#m, IV B, V C#, vi D#m, vii° F°');
 eq('Am', chords('Am'), 'i Am, ii° B°, III C, iv Dm, v Em, VI F, VII G');
 eq('Cm (flats)', chords('Cm'), 'i Cm, ii° D°, III Eb, iv Fm, v Gm, VI Ab, VII Bb');
 eq('F#m', chords('F#m'), 'i F#m, ii° G#°, III A, iv Bm, v C#m, VI D, VII E');
@@ -56,7 +63,7 @@ eq('G#m', chords('G#m'), 'i G#m, ii° A#°, III B, iv C#m, v D#m, VI E, VII F#')
 eq('Bbm', chords('Bbm'), 'i Bbm, ii° C°, III Db, iv Ebm, v Fm, VI Gb, VII Ab');
 eq('no key -> empty', diatonicChords(''), []);
 eq('scale E', scaleNotes('E').join(' '), 'E F# G# A B C# D#');
-check('all 24 keys give 7 chords with 7 distinct letters', ['C','Db','D','Eb','E','F','F#','G','Ab','A','Bb','B','Cm','C#m','Dm','Ebm','Em','Fm','F#m','Gm','G#m','Am','Bbm','Bm']
+check('all 24 keys give 7 chords with 7 distinct letters', ['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B','Cm','C#m','Dm','D#m','Em','Fm','F#m','Gm','G#m','Am','Bbm','Bm']
   .every((k) => new Set(scaleNotes(k).map((n) => n[0])).size === 7 && diatonicChords(k).length === 7));
 
 console.log('=== Key transposition ===');
@@ -80,7 +87,7 @@ eq('Csus4 +5 C->F', transposeChord('Csus4', 5, 'C', 'F'), 'Fsus4');
 eq('Gsus2 G->Ab', transposeChord('Gsus2', 1, 'G', 'Ab'), 'Absus2');
 eq('Cadd9 C->D', transposeChord('Cadd9', 2, 'C', 'D'), 'Dadd9');
 eq('Eaug E->F', transposeChord('Eaug', 1, 'E', 'F'), 'Faug');
-eq('C+ C->Db', transposeChord('C+', 1, 'C', 'Db'), 'Db+');
+eq('C+ C->C#', transposeChord('C+', 1, 'C', 'C#'), 'C#+');
 eq('E5 E->F#', transposeChord('E5', 2, 'E', 'F#'), 'F#5');
 eq('A6 A->Bb', transposeChord('A6', 1, 'A', 'Bb'), 'Bb6');
 eq('D9 D->Eb', transposeChord('D9', 1, 'D', 'Eb'), 'Eb9');
@@ -91,8 +98,11 @@ eq('Bbm7 F->G', transposeChord('Bbm7', 2, 'F', 'G'), 'Cm7');
 eq('bVII C in D -> D in E (interval spelling)', transposeChord('C', 2, 'D', 'E'), 'D');
 eq('Bb in C -> Db (C->Eb)', transposeChord('Bb', 3, 'C', 'Eb'), 'Db');
 eq('E in C -> G# in E (sharps)', transposeChord('E', 4, 'C', 'E'), 'G#');
-eq('Bb in C -> B in Db (no Cb)', transposeChord('Bb', 1, 'C', 'Db'), 'B');
-eq('Ab in Eb -> Cb kept in Gbm? (Ebm scale has Cb)', transposeChord('Ab', 3, 'Cm', 'Ebm'), 'Cb');
+eq('Bb in C -> B in C#', transposeChord('Bb', 1, 'C', 'C#'), 'B');
+eq('Ab in Cm -> B in D#m', transposeChord('Ab', 3, 'Cm', 'D#m'), 'B');
+eq('Em in C -> Fm in C# (no E#m)', transposeChord('Em', 1, 'C', 'C#'), 'Fm');
+eq('B° in C -> C° in C# (no B#°)', transposeChord('B°', 1, 'C', 'C#'), 'C°');
+eq('A in D -> F (not E#) in B', transposeChord('C#', -1, 'D', 'C#'), 'C');
 eq('sharp key spelling: F -> F# for Bb', transposeChord('Bb', 1, 'F', 'F#'), 'B');
 eq('flat key spelling: G -> F, F#m -> Em', transposeChord('F#m', -2, 'G', 'F'), 'Em');
 eq('C#m in A -> F: Am', transposeChord('C#m', -4, 'A', 'F'), 'Am');
@@ -388,6 +398,26 @@ console.log('=== Dynamics set (v51) ===');
   eq('toggle ring adds ◇', toggleChordMark('| Am |', 3, 'ring').text, '| Am◇ |');
   eq('toggle soft adds (p)', toggleChordMark('| Am |', 3, 'soft').text, '| Am(p) |');
   check('example has no build', !/build|↗/.test(EXAMPLE_STRUCTURE));
+}
+
+console.log('=== Common key names (v52) ===');
+{
+  eq('MAJOR_KEYS', [...MAJOR_KEYS], ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B']);
+  eq('MINOR_KEYS', [...MINOR_KEYS], ['Cm', 'C#m', 'Dm', 'D#m', 'Em', 'Fm', 'F#m', 'Gm', 'G#m', 'Am', 'Bbm', 'Bm']);
+  eq('C +1 -> C#', transposeKey('C', 1), 'C#');
+  eq('D -1 -> C#', transposeKey('D', -1), 'C#');
+  eq('Dm +1 -> D#m', transposeKey('Dm', 1), 'D#m');
+  eq('Em -1 -> D#m', transposeKey('Em', -1), 'D#m');
+  eq('legacy keys normalized', ['Db', 'Ebm', 'Gb', 'A#m', 'C#', 'Bbm', 'H', ''].map(normalizeKey), ['C#', 'D#m', 'F#', 'Bbm', 'C#', 'Bbm', '', '']);
+  const legacy = loadSongs({ getItem: () => '[{"id":"a","title":"Old","key":"Db","structure":"| Db | Gb |"},{"id":"b","title":"Old2","key":"Ebm","structure":"| Ebm |"}]' });
+  eq('saved Db / Ebm songs load as C# / D#m (chords untouched)', legacy.map((x) => [x.key, x.structure]), [['C#', '| Db | Gb |'], ['D#m', '| Ebm |']]);
+  eq('C -> C# song', transposeSong({ key: 'C', structure: '| C | Em | G | Am | Bdim |' }, 1), { key: 'C#', structure: '| C# | Fm | G# | A#m | Cdim |' });
+  eq('C# -> D song', transposeSong({ key: 'C#', structure: '| C# | Fm | G# | A#m |' }, 1), { key: 'D', structure: '| D | F#m | A | Bm |' });
+  eq('D#m -> Em song', transposeSongToKey({ key: 'D#m', structure: '| D#m | B | F# | C# |' }, 'Em'), { key: 'Em', structure: '| Em | C | G | D |' });
+  check('no transposed chord uses E#/B#/Cb/Fb or double accidentals', ALL_KEYS_LIST.every((from) => ALL_KEYS_LIST.filter((k) => k.endsWith('m') === from.endsWith('m')).every((to) => {
+    const out = transposeSongToKey({ key: from, structure: diatonicChords(from).map((c) => '| ' + c.name + ' |').join('\n') }, to).structure;
+    return !/(E#|B#|Cb|Fb|##|bb)/.test(out);
+  })));
 }
 
 console.log('=== Storage ===');

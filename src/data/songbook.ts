@@ -67,7 +67,7 @@ export function sanitizeSong(v: unknown): Song | null {
   const o = v as Record<string, unknown>;
   if (typeof o.id !== 'string' || !o.id) return null;
   const bpm = typeof o.bpm === 'number' && Number.isFinite(o.bpm) && o.bpm > 0 ? Math.round(o.bpm) : null;
-  const key = typeof o.key === 'string' && isSongKey(o.key) ? o.key : '';
+  const key = typeof o.key === 'string' ? normalizeKey(o.key) : '';
   const now = Date.now();
   return {
     id: o.id,
@@ -111,8 +111,21 @@ const LETTER_CHROMA = [0, 2, 4, 5, 7, 9, 11];
 const SHARP_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const FLAT_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 
-export const MAJOR_KEYS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'] as const;
-export const MINOR_KEYS = ['Cm', 'C#m', 'Dm', 'Ebm', 'Em', 'Fm', 'F#m', 'Gm', 'G#m', 'Am', 'Bbm', 'Bm'] as const;
+/** Common key names (v52: C# instead of Db, D#m instead of Ebm). */
+export const MAJOR_KEYS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'] as const;
+export const MINOR_KEYS = ['Cm', 'C#m', 'Dm', 'D#m', 'Em', 'Fm', 'F#m', 'Gm', 'G#m', 'Am', 'Bbm', 'Bm'] as const;
+
+/** Uncommon / older spellings mapped to the common key (saved songs with key 'Db' keep working). */
+const KEY_ALIASES: Record<string, string> = {
+  Db: 'C#', Gb: 'F#', Cb: 'B', 'D#': 'Eb', 'G#': 'Ab', 'A#': 'Bb',
+  Ebm: 'D#m', Dbm: 'C#m', Gbm: 'F#m', Abm: 'G#m', 'A#m': 'Bbm', Cbm: 'Bm',
+};
+
+/** Map a key name to one of MAJOR_KEYS / MINOR_KEYS ('' when unknown). */
+export function normalizeKey(k: string): string {
+  if (ALL_KEYS.includes(k)) return k;
+  return KEY_ALIASES[k] ?? '';
+}
 export const ALL_KEYS: readonly string[] = [...MAJOR_KEYS, ...MINOR_KEYS];
 
 const FLAT_KEYS = new Set(['F', 'Bb', 'Eb', 'Ab', 'Db', 'Gb', 'Dm', 'Gm', 'Cm', 'Fm', 'Bbm', 'Ebm']);
@@ -160,8 +173,9 @@ export interface KeyInfo {
   minor: boolean;
 }
 
-export function parseKey(key: string): KeyInfo | null {
-  if (!isSongKey(key)) return null;
+export function parseKey(raw: string): KeyInfo | null {
+  const key = normalizeKey(raw);
+  if (!key) return null;
   const minor = key.endsWith('m');
   return { tonic: minor ? key.slice(0, -1) : key, minor };
 }
@@ -200,13 +214,19 @@ const MAJOR_QUALS = ['', 'm', 'm', '', '', 'm', '°'];
 const MINOR_ROMANS = ['i', 'ii°', 'III', 'iv', 'v', 'VI', 'VII'];
 const MINOR_QUALS = ['m', '°', '', 'm', 'm', '', ''];
 
+const READABLE: Record<string, string> = { 'E#': 'F', 'B#': 'C', Cb: 'B', Fb: 'E' };
+function readableNote(n: string): string {
+  return READABLE[n] ?? n;
+}
+
 export function diatonicChords(key: string): DiatonicChord[] {
   const info = parseKey(key);
   if (!info) return [];
   const notes = scaleNotes(key);
   const romans = info.minor ? MINOR_ROMANS : MAJOR_ROMANS;
   const quals = info.minor ? MINOR_QUALS : MAJOR_QUALS;
-  return notes.map((n, i) => ({ roman: romans[i], name: n + quals[i] }));
+  // Readable for guitarists: E#/B#/Cb/Fb roots are written F/C/B/E (C# major: Fm, C°).
+  return notes.map((n, i) => ({ roman: romans[i], name: readableNote(n) + quals[i] }));
 }
 
 /** Key a given number of semitones away, spelled from MAJOR_KEYS / MINOR_KEYS. */
@@ -341,6 +361,9 @@ function transposeNote(name: string, ctx: TransposeCtx): string {
   const from = ctx.fromKey ? parseKey(ctx.fromKey) : null;
   const to = ctx.toKey ? parseKey(ctx.toKey) : null;
   if (from && to) {
+    // Notes that belong to the target key use its (readable) scale spelling.
+    const diatonic = scaleNotes(ctx.toKey!).map(readableNote).find((n) => noteChroma(n) === target);
+    if (diatonic) return diatonic;
     // Interval-based spelling: keep the letter distance between key tonics.
     const shift = (parseNote(to.tonic)!.letter - parseNote(from.tonic)!.letter + 7) % 7;
     const letter = (p.letter + shift) % 7;
@@ -349,7 +372,7 @@ function transposeNote(name: string, ctx: TransposeCtx): string {
     if (acc < -6) acc += 12;
     const spelled = noteName({ letter, acc });
     const odd = ['Cb', 'Fb', 'E#', 'B#'].includes(spelled);
-    if (Math.abs(acc) <= 1 && (!odd || scaleNotes(ctx.toKey!).includes(spelled))) return spelled;
+    if (Math.abs(acc) <= 1 && !odd) return spelled;
     return keyPrefersFlats(ctx.toKey!) ? FLAT_NAMES[target] : SHARP_NAMES[target];
   }
   if (ctx.toKey && isSongKey(ctx.toKey)) {

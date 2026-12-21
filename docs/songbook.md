@@ -1,4 +1,4 @@
-# Songbook (v47–v51)
+# Songbook (v47–v52)
 
 Route: `#/songbook`. Rough song-structure cheat sheets for gigs and rehearsals.
 Code: `src/data/songbook.ts` (pure engine), `src/pages/SongbookPage.tsx` (UI), `src/components/ChartView.tsx` (chart renderer for screen, A5 preview and print), `src/pages/songbook.css` (chart + print CSS).
@@ -60,10 +60,16 @@ Four markings, for a whole section or a single chord. The chart (screen and colo
 - Toolbar: "Section" buttons Ring / Soft / Hard / ✕ Stop toggle the header at/above the cursor; "Chord" buttons toggle `◇` / `(p)` / `!!` / `✕` on the chord at the cursor. Buttons are styled like the chart.
 - **Build was removed in v51.** Legacy `↗` / `(build)` suffixes and `[X · build]` headers still parse (stripped, no styling) so old songs don't break.
 
+## Keys (v52)
+
+- Major: `C C# D Eb E F F# G Ab A Bb B`. Minor: `Cm C#m Dm D#m Em Fm F#m Gm G#m Am Bbm Bm` (common names; `C#` instead of `Db`, `D#m` instead of `Ebm`).
+- `normalizeKey` maps older/uncommon names (`Db`→`C#`, `Gb`→`F#`, `Ebm`→`D#m`, `A#m`→`Bbm` …); saved songs with such keys load with the common key, their chords stay as typed.
+- Diatonic chord names are written readable for guitarists: `E#`/`B#`/`Cb`/`Fb` roots become `F`/`C`/`B`/`E` (C# major: `C# D#m Fm F# G# A#m C°`; F# major vii° = `F°`).
+
 ## Transpose
 
 - `−1` / `+1` and "to…" (same mode) change the Key **and** every chord. Headers, notes, repeat counts and dynamics suffixes stay.
-- With a key, spelling keeps the letter distance between the two tonics (D/F# in D → E/G# in E; bVII stays bVII). Double accidentals and Cb/Fb/E#/B# outside the target scale fall back to the target key's preference (flat keys: F Bb Eb Ab Db Gb Dm Gm Cm Fm Bbm Ebm; the others sharp).
+- With a key, spelling keeps the letter distance between the two tonics (D/F# in D → E/G# in E; bVII stays bVII). Chords whose root belongs to the target key use the key's readable scale spelling; others keep the letter distance, and double accidentals or Cb/Fb/E#/B# fall back to the target key's preference (flat keys: F Bb Eb Ab Db Gb Dm Gm Cm Fm Bbm Ebm; the others sharp).
 - Without a key: chords move, flats stay flats, naturals go sharp upwards / flat downwards.
 - The Key dropdown in the meta row only relabels (chords stay).
 
