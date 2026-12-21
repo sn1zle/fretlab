@@ -23,6 +23,7 @@ import {
   DYN_ORDER,
   insertChord,
   insertEmptyBar,
+  insertSectionNote,
   insertSection,
   isSongKey,
   loadSongs,
@@ -47,13 +48,14 @@ import {
 } from '../data/songbook';
 import './songbook.css';
 
-const DYN_WORD: Record<Dyn, string> = { ring: 'Ring', soft: 'Soft', hard: 'Hard', stop: '✕ Stop' };
+const DYN_WORD: Record<Dyn, string> = { ring: 'Ring', soft: 'Soft', hard: 'Hard', stop: '✕ Stop', band: 'Band' };
 /** Toolbar buttons preview the chart language (v51). */
 const DYN_BTN: Record<Dyn, string> = {
-  ring: 'italic !text-[#38bdf8] !border-[#38bdf8]/40',
+  ring: '!text-[#38bdf8]',
   soft: 'italic !text-[#94a3b8]',
   hard: '!font-extrabold !text-[#f87171]',
   stop: '!text-zinc-400',
+  band: '!text-zinc-400 !font-normal !border-dashed',
 };
 
 const SECTION_TEMPLATES = ['Intro', 'Strophe', 'Pre-Chorus', 'Refrain', 'Bridge', 'Solo', 'Outro'];
@@ -630,6 +632,12 @@ export function SongbookPage({ onNavigateHome }: { onNavigateHome: () => void })
                     >
                       / hold
                     </Btn>
+                    <Btn
+                      onClick={() => applyEdit(insertSectionNote(song.structure, caret()))}
+                      title="Add a note to this section (> line under the [Section])"
+                    >
+                      Note
+                    </Btn>
                     {[2, 4].map((n) => (
                       <Btn
                         key={n}
@@ -661,7 +669,7 @@ export function SongbookPage({ onNavigateHome }: { onNavigateHome: () => void })
                         title={'Chord at cursor: ' + DYN_LABEL[d]}
                         className={'min-w-[2.25rem] font-mono ' + DYN_BTN[d]}
                       >
-                        {d === 'stop' ? 'C✕' : 'C'}
+                        {d === 'stop' ? 'C✕' : d === 'band' ? '(C)' : 'C'}
                       </Btn>
                     ))}
                     <div className="flex items-center gap-1.5 ml-auto">
@@ -679,11 +687,13 @@ export function SongbookPage({ onNavigateHome }: { onNavigateHome: () => void })
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[11px] text-zinc-500">
                     <span>
-                      <span className="italic text-[#38bdf8]">ring</span> · <span className="italic text-[#94a3b8]">soft</span> ·{' '}
-                      <span className="font-extrabold text-[#f87171]">hard</span> · <span className="text-zinc-400">✕ stop</span> — section{' '}
+                      <span className="text-[#38bdf8]">ring</span> · <span className="italic text-[#94a3b8]">soft</span> ·{' '}
+                      <span className="font-extrabold text-[#f87171]">hard</span> · <span className="text-zinc-400">✕ stop</span> ·{' '}
+                      <span className="text-zinc-400">(band only)</span> — section{' '}
                       <code className="text-zinc-400">[Refrain · hard]</code>, chord <code className="text-zinc-400">G◇ Am(p) C!! F✕</code>, repeat <code className="text-zinc-400">2x</code>, empty bar{' '}
                       <code className="text-zinc-400">| - |</code>, 2 chords in a bar <code className="text-zinc-400">| C G |</code>, hold a beat{' '}
-                      <code className="text-zinc-400">| Bm / D C |</code>
+                      <code className="text-zinc-400">| Bm / D C |</code>, band only <code className="text-zinc-400">(Bm)</code> or{' '}
+                      <code className="text-zinc-400">[Solo · band]</code>, section note <code className="text-zinc-400">&gt; cue</code> under the [Section]
                     </span>
                     {status && <span className="text-zinc-300">{status}</span>}
                   </div>

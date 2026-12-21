@@ -28,6 +28,9 @@ import {
   MAJOR_KEYS,
   MINOR_KEYS,
   normalizeKey,
+  splitBand,
+  sectionNotes,
+  insertSectionNote,
   getKeysForMode,
   getMajorKeys,
   getMinorKeys,
@@ -148,16 +151,16 @@ console.log('=== Structure transposition ===');
 
 console.log('=== Parser ===');
 {
-  eq('header dyn ·', parseHeaderInner('Strophe · soft'), { name: 'Strophe', dynamic: 'soft' });
-  eq('header dyn !!', parseHeaderInner('Refrain !!'), { name: 'Refrain', dynamic: 'hard' });
-  eq('header dyn ◇', parseHeaderInner('Intro ◇'), { name: 'Intro', dynamic: 'ring' });
-  eq('header dyn p', parseHeaderInner('Strophe · p'), { name: 'Strophe', dynamic: 'soft' });
-  eq('legacy header ↗ -> no dynamic, name clean', parseHeaderInner('Pre-Chorus ↗'), { name: 'Pre-Chorus', dynamic: null });
-  eq('legacy header · build -> no dynamic', parseHeaderInner('Pre-Chorus · build'), { name: 'Pre-Chorus', dynamic: null });
+  eq('header dyn ·', parseHeaderInner('Strophe · soft'), { name: 'Strophe', dynamic: 'soft', note: '' });
+  eq('header dyn !!', parseHeaderInner('Refrain !!'), { name: 'Refrain', dynamic: 'hard', note: '' });
+  eq('header dyn ◇', parseHeaderInner('Intro ◇'), { name: 'Intro', dynamic: 'ring', note: '' });
+  eq('header dyn p', parseHeaderInner('Strophe · p'), { name: 'Strophe', dynamic: 'soft', note: '' });
+  eq('legacy header ↗ -> no dynamic, name clean', parseHeaderInner('Pre-Chorus ↗'), { name: 'Pre-Chorus', dynamic: null, note: '' });
+  eq('legacy header · build -> no dynamic', parseHeaderInner('Pre-Chorus · build'), { name: 'Pre-Chorus', dynamic: null, note: '' });
   eq('build is no longer a dynamic', parseHeaderInner('Bridge build').dynamic, null);
-  eq('header dyn ✕', parseHeaderInner('Bridge · ✕'), { name: 'Bridge', dynamic: 'stop' });
-  eq('header without dyn', parseHeaderInner('Pre-Chorus'), { name: 'Pre-Chorus', dynamic: null });
-  eq('header "Strophe 2" keeps name', parseHeaderInner('Strophe 2'), { name: 'Strophe 2', dynamic: null });
+  eq('header dyn ✕', parseHeaderInner('Bridge · ✕'), { name: 'Bridge', dynamic: 'stop', note: '' });
+  eq('header without dyn', parseHeaderInner('Pre-Chorus'), { name: 'Pre-Chorus', dynamic: null, note: '' });
+  eq('header "Strophe 2" keeps name', parseHeaderInner('Strophe 2'), { name: 'Strophe 2', dynamic: null, note: '' });
   const p = parseStructure(EXAMPLE_STRUCTURE);
   eq('example: 5 sections', p.sections.length, 5);
   eq('example: names', p.sections.map((s) => s.name + '/' + s.dynamic), ['Intro/ring', 'Strophe/soft', 'Refrain/hard', 'Strophe/soft', 'Refrain/hard']);
@@ -391,7 +394,7 @@ console.log('=== Beat groups (render) ===');
 
 console.log('=== Dynamics set (v51) ===');
 {
-  eq('DYN_ORDER is ring/soft/hard/stop', DYN_ORDER, ['ring', 'soft', 'hard', 'stop']);
+  eq('DYN_ORDER is ring/soft/hard/stop/band', DYN_ORDER, ['ring', 'soft', 'hard', 'stop', 'band']);
   eq('section aliases', ['ring', '◇', 'soft', 'p', 'hard', '!!', 'heavy', 'stop', '✕', 'break'].map((x) => parseHeaderInner('Refrain · ' + x).dynamic), ['ring', 'ring', 'soft', 'soft', 'hard', 'hard', 'hard', 'stop', 'stop', 'stop']);
   const marks = (tok: string) => { const x = parseToken(tok); return x.kind === 'chord' ? x.marks : x.kind; };
   eq('Bm◇ / Bm(ring)', [marks('Bm◇'), marks('Bm(ring)')], [['ring'], ['ring']]);
@@ -579,6 +582,75 @@ console.log('=== Enharmonic ♭/♯ keys (v54) ===');
     const out = transposeChord(['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'][c] + q + '/' + ['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'][(c + 4) % 12], 0, 'C', k);
     return !/(##|bb)/.test(out);
   }))));
+}
+
+console.log('=== Band only (v56) ===');
+{
+  const tok = (r: string) => { const x = parseToken(r); return x.kind === 'chord' ? [x.kind, x.chord, x.marks] : [x.kind]; };
+  eq('(Bm) = band chord', tok('(Bm)'), ['chord', 'Bm', ['band']]);
+  eq('(Am/G#) slash', tok('(Am/G#)'), ['chord', 'Am/G#', ['band']]);
+  eq('(C7(b9)) nested parens', tok('(C7(b9))'), ['chord', 'C7(b9)', ['band']]);
+  eq('(Bm)◇ band + ring', tok('(Bm)◇'), ['chord', 'Bm', ['band', 'ring']]);
+  eq('(Bm◇) band + ring inside', tok('(Bm◇)'), ['chord', 'Bm', ['band', 'ring']]);
+  eq('(E#m) strict spelling', tok('(E#m)'), ['chord', 'E#m', ['band']]);
+  eq('(p) is still the soft marker', tok('(p)'), ['mark']);
+  eq('(ring) still a marker', tok('(ring)'), ['mark']);
+  eq('(NC) is not a band chord', tok('(NC)'), ['text']);
+  eq('(2x) is not a chord', tok('(2x)'), ['text']);
+  eq('C7(b9) without wrapper unchanged', tok('C7(b9)'), ['chord', 'C7(b9)', []]);
+  eq('splitBand', splitBand('(Bm)!!'), { inner: 'Bm', after: '!!' });
+  eq('splitBand none', splitBand('Bm'), null);
+  const bl = parseBarLine('| (Bm) / (D) (C) | (Am/G#) | G |')!;
+  eq('beat-hold bar with band chords', groupBarBeats(bl.bars[0].tokens).map((g) => [g.token && g.token.kind === 'chord' ? g.token.chord : null, g.span]), [['Bm', 2], ['D', 1], ['C', 1]]);
+  check('band chords are not empty bars', !isEmptyBar(bl.bars[0]) && !isEmptyBar(bl.bars[1]));
+  eq('transpose keeps parens', transposeChord('(Bm)', 2, 'D', 'E'), '(C#m)');
+  eq('transpose slash band', transposeChord('(Am/G#)', 5, 'Am', 'Dm'), '(Dm/C#)');
+  eq('transpose band + mark', transposeChord('(Bm)◇', 2, 'D', 'E'), '(C#m)◇');
+  eq('transpose band + inner mark', transposeChord('(D!!)', 2, 'D', 'E'), '(E!!)');
+  eq('transpose structure with band + hold', transposeStructure('| (Bm) / (D) (C) | G |', { semis: 2, fromKey: 'D', toKey: 'E' }), '| (C#m) / (E) (D) | A |');
+  eq('no-key transpose keeps parens', transposeChord('(Bb)', 2), '(C)');
+  eq('section · band', parseHeaderInner('Strophe · band'), { name: 'Strophe', dynamic: 'band', note: '' });
+  eq('section band only', parseHeaderInner('Solo · band only').dynamic, 'band');
+  eq('section tacet', parseHeaderInner('Solo tacet').dynamic, 'band');
+  eq('used dynamics: band from chord', [...usedDynamics(parseStructure('| (Bm) | G |'))], ['band']);
+  eq('used dynamics: band from section', [...usedDynamics(parseStructure('[Solo · band]\n| Bm |'))], ['band']);
+  const simp = simplifyStructure('[Solo · band]\n| (Bm) | G |\n| (Bm) | G |\n| Bm | G |');
+  eq('simplify keeps band chords distinct', simp.text, '[Solo · band]\n| (Bm) | G | 2x\n| Bm | G |');
+  eq('simplify idempotent with band', simplifyStructure(simp.text).changed, false);
+  eq('toggle band wraps chord', toggleChordMark('| Bm | G |', 3, 'band').text, '| (Bm) | G |');
+  eq('toggle band unwraps', toggleChordMark('| (Bm) | G |', 4, 'band').text, '| Bm | G |');
+  eq('toggle band keeps marks', toggleChordMark('| Bm◇ |', 3, 'band').text, '| (Bm◇) |');
+  eq('toggle band without chord: no change', toggleChordMark('| | G |', 1, 'band').text, '| | G |');
+  eq('section toolbar band', setSectionDynamic('[Solo]\n| Bm |', 2, 'band')!.text, '[Solo · band]\n| Bm |');
+}
+
+console.log('=== Section notes (v56) ===');
+{
+  const src = '[Strophe · soft]\n> Count in 4, quiet\n> watch drummer | then build\n| Bm | D | A | E |';
+  const ps = parseStructure(src);
+  eq('notes parsed', ps.sections[0].notes, ['Count in 4, quiet', 'watch drummer | then build']);
+  eq('notes are not bar lines', ps.sections[0].items.length, 1);
+  eq('sectionNotes', sectionNotes(ps.sections[0]), ['Count in 4, quiet', 'watch drummer | then build']);
+  eq('round trip', serializeStructure(ps), src);
+  const inl = parseStructure('[Refrain · hard — all in, big] 2x\n| C | G |').sections[0];
+  eq('inline header note', [inl.name, inl.dynamic, inl.headerNote, inl.repeat], ['Refrain', 'hard', 'all in, big', 2]);
+  eq('inline + lines', sectionNotes(parseStructure('[Bridge — slow]\n> eyes on Tom\n| Em |').sections[0]), ['slow', 'eyes on Tom']);
+  eq('hyphen in name is not a note', parseHeaderInner('Pre-Chorus').note, '');
+  eq('notes before first header', parseStructure('> Capo 2\n| G |').sections[0].notes, ['Capo 2']);
+  eq('empty > ignored', parseStructure('[A]\n>\n| G |').sections[0].notes, []);
+  eq('transpose leaves notes untouched', transposeStructure('[Strophe — on Am go soft]\n> A | E | Bb in the lyric\n| Am | E |', { semis: 2, fromKey: 'Am', toKey: 'Bm' }), '[Strophe — on Am go soft]\n> A | E | Bb in the lyric\n| Bm | F# |');
+  eq('transposeSong keeps notes', transposeSong({ key: 'C', structure: '[Intro]\n> C G Am F\n| C | G |' }, 2).structure, '[Intro]\n> C G Am F\n| D | A |');
+  eq('simplify keeps notes', simplifyStructure('[Strophe]\n> quiet\n| Bm | D |\n| Bm | D |').text, '[Strophe]\n> quiet\n| Bm | D | 2x');
+  eq('simplify: same section + same note merges', simplifyStructure('[R]\n> big\n| C |\n\n[R]\n> big\n| C |').text, '[R] 2x\n> big\n| C |');
+  eq('simplify: different notes do not merge', simplifyStructure('[R]\n> big\n| C |\n\n[R]\n> last time\n| C |').text, '[R]\n> big\n| C |\n\n[R] (as above)\n> last time');
+  eq('simplify idempotent with notes', simplifyStructure('[R]\n> big\n| C |\n\n[R] (as above)\n> last time').changed, false);
+  eq('setSectionDynamic keeps inline note', setSectionDynamic('[Solo — Tom]\n| Bm |', 2, 'band')!.text, '[Solo · band — Tom]\n| Bm |');
+  const n1 = insertSectionNote('[Strophe]\n| Bm | D |', 14);
+  eq('note button under header', n1, { text: '[Strophe]\n> \n| Bm | D |', caret: 12 });
+  const n2 = insertSectionNote('[Strophe]\n> a\n| Bm |', 16);
+  eq('note button after existing notes', n2.text, '[Strophe]\n> a\n> \n| Bm |');
+  eq('note button without header', insertSectionNote('| G |', 2).text, '| G |\n> ');
+  eq('used dynamics ignore notes', [...usedDynamics(parseStructure('[A]\n> hard stop!!\n| G |'))], []);
 }
 
 console.log('=== Storage ===');

@@ -289,20 +289,22 @@ export function semitonesBetween(fromKey: string, toKey: string): number {
 
 // ───────────────────────── Chord tokens ─────────────────────────
 
-export type Dyn = 'ring' | 'soft' | 'hard' | 'stop';
-export type ChordMark = 'ring' | 'soft' | 'accent' | 'hard' | 'stop';
+/** v56: 'band' = only the band plays, I sit out (chords stay visible). */
+export type Dyn = 'ring' | 'soft' | 'hard' | 'stop' | 'band';
+export type ChordMark = 'ring' | 'soft' | 'accent' | 'hard' | 'stop' | 'band';
 
-export const DYN_ORDER: Dyn[] = ['ring', 'soft', 'hard', 'stop'];
+export const DYN_ORDER: Dyn[] = ['ring', 'soft', 'hard', 'stop', 'band'];
 /** Editor shorthand symbols (the chart shows colours/typography instead, v51). */
-export const DYN_SYMBOL: Record<Dyn, string> = { ring: '◇', soft: 'p', hard: '!!', stop: '✕' };
+export const DYN_SYMBOL: Record<Dyn, string> = { ring: '◇', soft: 'p', hard: '!!', stop: '✕', band: '( )' };
 export const DYN_LABEL: Record<Dyn, string> = {
   ring: 'Hit beat 1, let ring',
   soft: 'Soft / light',
   hard: 'Play hard',
   stop: 'Stop / break',
+  band: 'Band only (I sit out, chords stay visible)',
 };
 /** Suffix written into the text when a chord mark is applied from the toolbar. */
-export const CHORD_MARK_SUFFIX: Record<Dyn, string> = { ring: '◇', soft: '(p)', hard: '!!', stop: '✕' };
+export const CHORD_MARK_SUFFIX: Record<Dyn, string> = { ring: '◇', soft: '(p)', hard: '!!', stop: '✕', band: '' }; // band wraps: (Bm)
 
 /** null = legacy marker (v47–v50 "build"): stripped from the chord, no styling. */
 const MARK_SUFFIXES: [string, ChordMark | null][] = [
@@ -374,8 +376,38 @@ export type Token =
   | { kind: 'symbol'; raw: string }
   | { kind: 'text'; raw: string };
 
+/**
+ * Band-only wrapper "(Bm)", "(Am/G#)", "(C7(b9))", optionally followed by marks "(Bm)◇".
+ * Returns the inner text and what follows the closing parenthesis, or null.
+ */
+export function splitBand(raw: string): { inner: string; after: string } | null {
+  if (raw[0] !== '(') return null;
+  let depth = 0;
+  for (let i = 0; i < raw.length; i++) {
+    if (raw[i] === '(') depth++;
+    else if (raw[i] === ')') {
+      depth--;
+      if (depth === 0) {
+        const inner = raw.slice(1, i);
+        const after = raw.slice(i + 1);
+        if (!inner) return null;
+        const { core } = splitMarks(inner + after);
+        if (!parseChord(core) || STOP_WORDS.has(core)) return null;
+        if (after && splitMarks('C' + after).core !== 'C') return null;
+        return { inner, after };
+      }
+    }
+  }
+  return null;
+}
+
 export function parseToken(raw: string): Token {
   if (STOP_WORDS.has(raw)) return { kind: 'stop', raw };
+  const band = splitBand(raw);
+  if (band) {
+    const { core, marks } = splitMarks(band.inner + band.after);
+    return { kind: 'chord', raw, chord: core, marks: ['band', ...marks.filter((m) => m !== 'band')] };
+  }
   const { core, marks } = splitMarks(raw);
   if (marks.length && STOP_WORDS.has(core)) return { kind: 'stop', raw };
   if (parseChord(core)) return { kind: 'chord', raw, chord: core, marks };
@@ -453,6 +485,8 @@ function transposeNote(name: string, ctx: TransposeCtx, quality = ''): string {
 
 /** Transpose one token; non-chords (and dynamics suffixes) stay untouched. */
 export function transposeToken(raw: string, ctx: TransposeCtx): string {
+  const band = splitBand(raw);
+  if (band) return '(' + transposeToken(band.inner, ctx) + ')' + band.after;
   const { core, suffix } = splitMarks(raw);
   const c = parseChord(core);
   if (!c || STOP_WORDS.has(core)) return raw;
@@ -471,7 +505,7 @@ export function transposeStructure(text: string, ctx: TransposeCtx): string {
   return text
     .split('\n')
     .map((line) => {
-      if (HEADER_RE.test(line) || !line.trim()) return line;
+      if (HEADER_RE.test(line) || !line.trim() || NOTE_RE.test(line)) return line;
       if (!line.includes('|')) {
         const toks = line.trim().split(/\s+/).map(parseToken);
         const chordLine = toks.some((t) => t.kind === 'chord') && toks.every((t) => t.kind !== 'text');
@@ -511,6 +545,10 @@ export function transposeSongToKey(input: Pick<Song, 'key' | 'structure'>, rawTo
 // ───────────────────────── Structure parser ─────────────────────────
 
 const HEADER_RE = /^\s*\[([^\]]*)\]\s*(.*)$/;
+/** v56: "> cue" line = note on the current section (never transposed). */
+const NOTE_RE = /^\s*>\s?(.*)$/;
+/** v56: inline header note "[Strophe — quiet, count in]" (em dash with spaces). */
+const HEADER_NOTE_RE = /\s+—\s+/;
 const REPEAT_RE = /^\(?\s*(?:(\d+)\s*[x×]|[x×]\s*(\d+))\s*\)?$/i;
 const AS_ABOVE_RE = /\(?\s*(?:as above|wie oben)\s*\)?/i;
 
@@ -519,6 +557,7 @@ const DYN_ALIASES: Record<string, Dyn> = {
   soft: 'soft', p: 'soft', pp: 'soft', quiet: 'soft', leise: 'soft', mute: 'soft', muted: 'soft',
   hard: 'hard', '!!': 'hard', '!': 'hard', heavy: 'hard', loud: 'hard', f: 'hard', ff: 'hard', laut: 'hard',
   stop: 'stop', '✕': 'stop', '×': 'stop', break: 'stop', stops: 'stop',
+  band: 'band', 'band only': 'band', 'band-only': 'band', bandonly: 'band', tacet: 'band', 'nur band': 'band',
 };
 
 export function parseDyn(s: string): Dyn | null {
@@ -535,13 +574,21 @@ export function parseRepeat(s: string): number | null {
 export interface HeaderInfo {
   name: string;
   dynamic: Dyn | null;
+  /** inline note after " — " ('' when none) */
+  note: string;
 }
 
 /** "Strophe · soft" → { name: 'Strophe', dynamic: 'soft' } (also "Refrain !!", "Intro - ring"). */
 const LEGACY_DYN = new Set(['build', '↗', 'cresc', 'crescendo', 'build up']);
 
 export function parseHeaderInner(inner: string): HeaderInfo {
-  const trimmed = inner.trim();
+  const all = inner.trim();
+  const nm = HEADER_NOTE_RE.exec(all);
+  const note = nm ? all.slice(nm.index + nm[0].length).trim() : '';
+  return { ...parseHeaderName(nm ? all.slice(0, nm.index) : all), note };
+}
+
+function parseHeaderName(trimmed: string): { name: string; dynamic: Dyn | null } {
   // legacy "build" (removed in v51): strip it from the name, no dynamic
   const lm = /^(.*?)(?:\s*[·•|]\s*|[\s:\-–,]+)(\S+|build up)$/.exec(trimmed);
   if (lm && lm[1].trim() && LEGACY_DYN.has(lm[2].toLowerCase())) return { name: lm[1].trim(), dynamic: null };
@@ -590,7 +637,16 @@ export interface Section {
   dynamic: Dyn | null;
   repeat: number;
   asAbove: boolean;
+  /** v56: "> cue" lines under the header */
+  notes: string[];
+  /** v56: inline header note "[Name — note]" */
+  headerNote: string;
   items: Item[];
+}
+
+/** All notes of a section for display (inline header note first). */
+export function sectionNotes(s: Section): string[] {
+  return [s.headerNote, ...s.notes].filter((n) => n.trim().length > 0);
 }
 
 export interface ParsedSong {
@@ -646,8 +702,8 @@ function parseHeaderLine(line: string): Section | null {
     const r = parseRepeat(t);
     if (r) repeat = r;
   }
-  const { name, dynamic } = parseHeaderInner(inner);
-  return { header: inner, name, dynamic, repeat, asAbove, items: [] };
+  const { name, dynamic, note } = parseHeaderInner(inner);
+  return { header: inner, name, dynamic, repeat, asAbove, notes: [], headerNote: note, items: [] };
 }
 
 export function parseStructure(text: string): ParsedSong {
@@ -656,7 +712,7 @@ export function parseStructure(text: string): ParsedSong {
   let block: Block | null = null;
   const ensure = (): Section => {
     if (!cur) {
-      cur = { header: null, name: '', dynamic: null, repeat: 1, asAbove: false, items: [] };
+      cur = { header: null, name: '', dynamic: null, repeat: 1, asAbove: false, notes: [], headerNote: '', items: [] };
       sections.push(cur);
     }
     return cur;
@@ -672,6 +728,11 @@ export function parseStructure(text: string): ParsedSong {
       continue;
     }
     const sec = ensure();
+    const nm = NOTE_RE.exec(line);
+    if (nm) {
+      if (nm[1].trim()) sec.notes.push(nm[1].trim());
+      continue;
+    }
     if (line === '{') {
       block = { kind: 'block', lines: [], repeat: 1 };
       sec.items.push(block);
@@ -738,6 +799,7 @@ export function serializeStructure(song: ParsedSong): string {
       if (s.header !== null) {
         out.push('[' + s.header + ']' + (s.asAbove ? ' (as above)' : '') + repeatSuffix(s.repeat));
       }
+      for (const n of s.notes) out.push('> ' + n);
       for (const it of s.items) {
         if (it.kind === 'block') {
           out.push('{');
@@ -874,6 +936,8 @@ function mergeSections(sections: Section[], stats: SimplifyStats): Section[] {
       normName(prev) === normName(s) &&
       prev.dynamic === s.dynamic &&
       prev.asAbove === s.asAbove &&
+      prev.headerNote === s.headerNote &&
+      prev.notes.join('\n') === s.notes.join('\n') &&
       contentKey(prev) === contentKey(s)
     ) {
       prev.repeat += s.repeat;
@@ -1006,6 +1070,34 @@ export function insertChord(text: string, caret: number, chord: string, mode: 'a
   return { text: text.slice(0, caret) + ins + text.slice(caret), caret: caret + pre.length + chord.length };
 }
 
+/**
+ * Add a "> " note line under the section header at / above the caret (after existing notes).
+ * Without a header: a "> " line below the caret line.
+ */
+export function insertSectionNote(text: string, caret: number): EditResult {
+  const lines = text.split('\n');
+  let pos = 0;
+  let caretLine = lines.length - 1;
+  for (let i = 0; i < lines.length; i++) {
+    if (caret <= pos + lines[i].length) {
+      caretLine = i;
+      break;
+    }
+    pos += lines[i].length + 1;
+  }
+  let at = caretLine;
+  for (let i = caretLine; i >= 0; i--) {
+    if (HEADER_RE.test(lines[i])) {
+      at = i;
+      while (at + 1 < lines.length && NOTE_RE.test(lines[at + 1])) at++;
+      break;
+    }
+  }
+  lines.splice(at + 1, 0, '> ');
+  const c = lines.slice(0, at + 2).join('\n').length;
+  return { text: lines.join('\n'), caret: c };
+}
+
 /** Insert an empty bar ("| - |") after the current bar (or as a new bar line). */
 export function insertEmptyBar(text: string, caret: number): EditResult {
   return insertChord(text, caret, '-', 'bar');
@@ -1027,8 +1119,8 @@ export function setSectionDynamic(text: string, caret: number, dyn: Dyn): EditRe
   for (let i = caretLine; i >= 0; i--) {
     const m = HEADER_RE.exec(lines[i]);
     if (!m) continue;
-    const { name, dynamic } = parseHeaderInner(m[1]);
-    const inner = dynamic === dyn ? name : name + ' · ' + dyn;
+    const { name, dynamic, note } = parseHeaderInner(m[1]);
+    const inner = (dynamic === dyn ? name : name + ' · ' + dyn) + (note ? ' — ' + note : '');
     const indent = lines[i].match(/^\s*/)![0];
     const newLine = indent + '[' + inner + ']' + (m[2] ? ' ' + m[2] : '');
     const delta = newLine.length - lines[i].length;
@@ -1053,6 +1145,11 @@ export function toggleChordMark(text: string, caret: number, dyn: Dyn): EditResu
     while (isTok(text[e])) e++;
     const tok = text.slice(s, e);
     const t = parseToken(tok);
+    if (t.kind === 'chord' && dyn === 'band') {
+      const b = splitBand(tok);
+      const next = b ? b.inner + b.after : '(' + tok + ')';
+      return { text: text.slice(0, s) + next + text.slice(e), caret: s + next.length };
+    }
     if (t.kind === 'chord') {
       const { core, marks } = splitMarks(tok);
       const want: ChordMark[] = dyn === 'hard' ? ['hard', 'accent'] : [dyn];
@@ -1062,6 +1159,7 @@ export function toggleChordMark(text: string, caret: number, dyn: Dyn): EditResu
       return { text: text.slice(0, s) + next + text.slice(e), caret: s + next.length };
     }
   }
+  if (dyn === 'band') return { text, caret }; // nothing to wrap
   const ins = (isTok(text[caret - 1]) ? ' ' : '') + (dyn === 'stop' ? '✕' : suffix) + (isTok(text[caret]) ? ' ' : '');
   return { text: text.slice(0, caret) + ins + text.slice(caret), caret: caret + ins.length };
 }

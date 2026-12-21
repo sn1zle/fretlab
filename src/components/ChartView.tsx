@@ -5,6 +5,7 @@ import {
   groupBarBeats,
   isEmptyBar,
   maxBarsInSection,
+  sectionNotes,
   usedDynamics,
   type BarLine,
   type ChordMark,
@@ -29,6 +30,7 @@ const LEGEND: Record<Dyn, ReactNode> = {
   soft: <span className="sb-chord sb-dyn-soft">Soft</span>,
   hard: <span className="sb-chord sb-dyn-hard">Hard</span>,
   stop: <span className="sb-legend-stop">✕ Stop</span>,
+  band: <span className="sb-chord sb-band">Band only</span>,
 };
 
 function renderToken(t: Token, i: number): ReactNode {
@@ -38,8 +40,10 @@ function renderToken(t: Token, i: number): ReactNode {
       // chord inherits the section dynamic via CSS (.sb-sec--X .sb-chord--plain).
       const dyn = chordDyn(t.marks);
       const stop = t.marks.includes('stop');
+      // Band only wins over every other dynamic (I sit out).
+      const cls = t.marks.includes('band') ? 'sb-band' : dyn ? 'sb-dyn-' + dyn : 'sb-chord--plain';
       return (
-        <span key={i} className={'sb-chord ' + (dyn ? 'sb-dyn-' + dyn : 'sb-chord--plain')}>
+        <span key={i} className={'sb-chord ' + cls}>
           {t.chord}
           {stop && <span className="sb-mk-stop">✕</span>}
         </span>
@@ -126,19 +130,21 @@ function Line({ line, inBlock }: { line: BarLine | TextLine; inBlock?: boolean }
 
 function SectionView({ s }: { s: Section }) {
   const bars = Math.max(1, maxBarsInSection(s));
+  const notes = sectionNotes(s);
   return (
     <section
       className={'sb-sec sb-sec--' + (s.dynamic ?? 'none')}
       style={{ ['--sb-bars' as string]: String(bars) }}
     >
-      {(s.header !== null || s.repeat > 1) && (
+      {(s.header !== null || s.repeat > 1 || notes.length > 0) && (
         <div className="sb-sec-head">
           {s.header !== null && <span className="sb-sec-name">{s.name || '—'}</span>}
           {s.dynamic && (
-            <span className={'sb-pill sb-pill--' + s.dynamic}>{s.dynamic}</span>
+            <span className={'sb-pill sb-pill--' + s.dynamic}>{s.dynamic === 'band' ? 'band only' : s.dynamic}</span>
           )}
           {s.asAbove && <span className="sb-above">as above</span>}
           {s.repeat > 1 && <span className="sb-rep">{s.repeat}x</span>}
+          {notes.length > 0 && <span className="sb-sec-note">{notes.join(' · ')}</span>}
         </div>
       )}
       {s.items.map((it, i) =>

@@ -1,4 +1,4 @@
-# Songbook (v47–v55)
+# Songbook (v47–v56)
 
 Route: `#/songbook`. Rough song-structure cheat sheets for gigs and rehearsals.
 Code: `src/data/songbook.ts` (pure engine), `src/pages/SongbookPage.tsx` (UI), `src/components/ChartView.tsx` (chart renderer for screen, A5 preview and print), `src/pages/songbook.css` (chart + print CSS).
@@ -104,4 +104,17 @@ UI: one-click **Undo** right after Simplify (until the text is edited).
 - When the song has a key, the chart (screen, A5 preview, print) shows the 7 diatonic chords with their degree in one compact line directly under the header: `I C#  ii D#m  iii E#m  IV F#  V G#  vi A#m  vii° B#°`.
 - `ChartView` → `.sb-keychords` / `.sb-kc-deg` / `.sb-kc-name` (degree small and faint, chord mono semi-bold, no colours). It tucks into the header gap (negative top margin), so it adds only one small text line. Hidden without a key.
 - Checked in headless Chrome for C#: no overflow on screen, A5 compact and A5 ultra (one line).
+
+## Ring, Band only & section notes (v56)
+
+- **Ring** is just blue now (screen `#38bdf8`, paper `#0284c7`): no italic, no frame; section pill too.
+- **Band only** (only the band plays, I sit out; chords stay visible, never an empty bar):
+  - Chord: wrap it in parentheses `(Bm)`, also `(Am/G#)`, `(C7(b9))`, with marks `(Bm)◇` / `(Bm◇)`, in beat bars `| (Bm) / (D) (C) |`.
+  - Section: `[Solo · band]` (aliases: `band only`, `band-only`, `tacet`, `nur band`) applies to every chord in the section.
+  - Look: muted grey, regular weight, upright, light parentheses; section with a dashed left line and a dashed `band only` pill. Wins over soft/ring/hard. Legend shows `(Band only)` when used.
+  - Editor: Section **Band** button, chord **(C)** button (wraps/unwraps the chord at the cursor). Engine: `Dyn`/`ChordMark` include `'band'`, `splitBand()`; transpose keeps the parentheses; Simplify keeps `(Bm)` and `Bm` distinct.
+- **Section notes**:
+  - `> cue text` lines under a `[Section]` (one or more), or inline `[Refrain · hard — all in]` (em dash with spaces). Shown muted italic next to the section title (wraps below when long), screen and A5.
+  - Never transposed; Simplify keeps them, merges equal sections only with equal notes, and an as-above section keeps its own note (`[R] (as above)` + `> last time`).
+  - Editor **Note** button adds `> ` under the current section header (after existing notes). Engine: `Section.notes`, `Section.headerNote`, `sectionNotes()`, `insertSectionNote()`.
 

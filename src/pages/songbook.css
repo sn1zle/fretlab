@@ -19,6 +19,8 @@
   --sb-soft: #94a3b8;
   --sb-hard: #f87171;
   --sb-stop: #71717a;
+  --sb-band: #a1a1aa;
+  --sb-band-paren: #52525b;
   color: var(--sb-fg);
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   line-height: 1.25;
@@ -31,6 +33,8 @@
   --sb-soft: #475569;
   --sb-hard: #dc2626;
   --sb-stop: #6b7280;
+  --sb-band: #808080;
+  --sb-band-paren: #a3a3a3;
   --sb-dim: #333;
   --sb-faint: #777;
   --sb-bar: #555;
@@ -123,6 +127,7 @@
 .sb-sec--soft { border-left: 1.5px solid var(--sb-soft); }
 .sb-sec--hard { border-left: 4px solid var(--sb-hard); }
 .sb-sec--stop { border-left: 3px double var(--sb-stop); }
+.sb-sec--band { border-left: 1.5px dashed var(--sb-band); }
 
 .sb-sec-head {
   display: flex;
@@ -148,10 +153,22 @@
   font-weight: 600;
   color: var(--sb-dim);
 }
-.sb-pill--ring { color: var(--sb-ring); border-color: var(--sb-ring-border); font-style: italic; }
+.sb-pill--ring { color: var(--sb-ring); border-color: var(--sb-ring-border); }
 .sb-pill--soft { color: var(--sb-soft); border-color: var(--sb-soft); font-style: italic; }
 .sb-pill--hard { color: var(--sb-hard); border-color: var(--sb-hard); font-weight: 800; }
 .sb-pill--stop { color: var(--sb-stop); border-color: var(--sb-stop); }
+.sb-pill--band { color: var(--sb-band); border-color: var(--sb-band); border-style: dashed; font-weight: 500; }
+/* Section note (v56): muted italic cue next to the title, wraps under it when long */
+.sb-sec-note {
+  font-style: italic;
+  font-weight: 400;
+  color: var(--sb-dim);
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: calc(var(--sb-label-size) * 1.1);
+  min-width: 0;
+}
+.sb-chart--paper .sb-sec-note { color: #444; }
 .sb-rep {
   font-weight: 800;
   color: var(--sb-fg);
@@ -221,16 +238,22 @@
 /* Dynamics (v51): colour + typography, no symbols. Own mark (.sb-dyn-X) or inherited from the section. */
 .sb-dyn-soft,
 .sb-sec--soft .sb-chord--plain { font-style: italic; font-weight: 500; color: var(--sb-soft); }
+/* v56: ring = just blue (no italic, no frame) */
 .sb-dyn-ring,
-.sb-sec--ring .sb-chord--plain {
-  font-style: italic;
-  color: var(--sb-ring);
-  border: 1px solid var(--sb-ring-border);
-  border-radius: 0.3em;
-  padding: 0 0.2em;
-}
+.sb-sec--ring .sb-chord--plain { font-style: normal; color: var(--sb-ring); }
 .sb-dyn-hard,
 .sb-sec--hard .sb-chord--plain { font-weight: 800; color: var(--sb-hard); }
+/* Band only (v56): I sit out; chords stay readable, muted, upright, in light parentheses. Wins over other dynamics. */
+.sb-chart .sb-band,
+.sb-sec--band .sb-chord {
+  color: var(--sb-band);
+  font-weight: 400;
+  font-style: normal;
+}
+.sb-chart .sb-band::before,
+.sb-sec--band .sb-chord::before { content: '('; color: var(--sb-band-paren); font-weight: 400; }
+.sb-chart .sb-band::after,
+.sb-sec--band .sb-chord::after { content: ')'; color: var(--sb-band-paren); font-weight: 400; }
 .sb-mk-stop { color: var(--sb-stop); font-weight: 700; font-size: 0.8em; margin-left: 0.15em; }
 .sb-legend .sb-chord { font-family: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace; margin-left: 0; }
 .sb-legend-stop { color: var(--sb-stop); font-weight: 700; }
